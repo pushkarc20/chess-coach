@@ -55,7 +55,11 @@ class Engine:
             return self._engine.analyse(board, limit)
 
     def close(self):
-        self._engine.quit()
+        # On Ctrl+C the OS often stops Stockfish before we do; that's fine, nothing to clean up.
+        try:
+            self._engine.quit()
+        except (chess.engine.EngineTerminatedError, chess.engine.EngineError, OSError):
+            pass
 
 
 # ---------- small helpers ----------
