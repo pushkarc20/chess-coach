@@ -3,7 +3,7 @@
 Paste your games (PGN) → Stockfish analyses every move → Claude explains your
 mistakes **at your rating level** and finds patterns across many games.
 
-![Chess Coach reviewing a real game: board with played (red) and best (green) move arrows, evaluation graph, annotated move list and a Claude coach review](docs/screenshot.png)
+![Chess Coach reviewing a real game: board with played (red) and best (green) move arrows, evaluation graph, annotated move list and a Claude coach review](docs/coach-review.png)
 
 *A real game reviewed by Claude: engine arrows on the board, evaluation graph with mistakes marked, and coaching pitched at a ~1000 rating.*
 
