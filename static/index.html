@@ -196,10 +196,14 @@ async function analyseAll() {
     $("#games").style.display = "block"; $("#patterns").style.display = "none"; $("#viewer").style.display = "none";
     renderRows();
     for (let i = 0; i < S.games.length; i++) {
-      $("#progress").innerHTML = `<span class="spinner"></span> Analysing game ${i + 1} of ${S.games.length}…`;
+      const label = `Analysing game ${i + 1} of ${S.games.length}`;
+      $("#progress").innerHTML = `<span class="spinner"></span> ${label}…`;
       try {
-        S.analyses[i] = await api("/api/analyze", { pgn: S.games[i].pgn, depth: +$("#depth").value,
-          username: $("#user").value.trim() || null, color: $("#color").value });
+        S.analyses[i] = await analyseStream({ pgn: S.games[i].pgn, depth: +$("#depth").value,
+          username: $("#user").value.trim() || null, color: $("#color").value }, (p, secs) => {
+            const what = p.stage === "positions" ? `position ${p.done} of ${p.total}` : `double-checking possible mistakes (${p.done})`;
+            $("#progress").innerHTML = `<span class="spinner"></span> ${label} — ${what} · ${secs}s`;
+          });
       } catch (e) { S.analyses[i] = { error: e.message }; }
       renderRows();
       if (i === 0 && !S.analyses[0].error) openGame(0);
@@ -208,6 +212,29 @@ async function analyseAll() {
     $("#patternBtn").disabled = S.analyses.filter(a => !a.error).length < 2;
   } catch (e) { $("#err").textContent = e.message; $("#progress").textContent = ""; }
   $("#go").disabled = false;
+}
+
+// Streams progress lines from the server; resolves with the finished analysis.
+async function analyseStream(body, onProgress) {
+  const t0 = Date.now();
+  const r = await fetch("/api/analyze_stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || `Request failed (${r.status})`); }
+  const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
+      if (!line.trim()) continue;
+      const msg = JSON.parse(line);
+      if (msg.type === "progress") onProgress(msg, Math.round((Date.now() - t0) / 1000));
+      else if (msg.type === "result") return msg.analysis;
+      else if (msg.type === "error") throw new Error(msg.detail);
+    }
+  }
+  throw new Error("The analysis stopped unexpectedly — check the server terminal.");
 }
 
 function resultFor(a) {

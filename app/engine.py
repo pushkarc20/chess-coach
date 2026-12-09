@@ -25,6 +25,13 @@ PIECE_NAME = {chess.PAWN: "pawn", chess.KNIGHT: "knight", chess.BISHOP: "bishop"
 INACCURACY, MISTAKE, BLUNDER = 5.0, 10.0, 15.0
 MATE_CP = 10_000  # how a forced mate is represented when a number is needed
 
+# Speed vs. correctness: every position is always searched to at least MIN_DEPTH (below 14,
+# sacrifices get mislabelled — see tests). Anything deeper is limited by a time budget so a
+# long game can't take minutes.
+MIN_DEPTH = 14
+POSITION_TIME = float(os.environ.get("POSITION_TIME", "0.8"))   # seconds per position beyond MIN_DEPTH
+RECHECK_TIME = float(os.environ.get("RECHECK_TIME", "2.0"))     # seconds for re-checking a flagged move
+
 
 def find_stockfish() -> str:
     for cand in (os.environ.get("STOCKFISH_PATH"), shutil.which("stockfish"), "/usr/games/stockfish",
@@ -43,9 +50,9 @@ class Engine:
         self._lock = threading.Lock()
         self.name = self._engine.id.get("name", "Stockfish")
 
-    def analyse(self, board: chess.Board, depth: int) -> chess.engine.InfoDict:
+    def analyse(self, board: chess.Board, limit: chess.engine.Limit) -> chess.engine.InfoDict:
         with self._lock:
-            return self._engine.analyse(board, chess.engine.Limit(depth=depth))
+            return self._engine.analyse(board, limit)
 
     def close(self):
         self._engine.quit()
@@ -131,14 +138,19 @@ class PositionEval:
     pv: list[chess.Move]
 
 
-def evaluate(engine: Engine, board: chess.Board, depth: int) -> PositionEval:
+def evaluate(engine: Engine, board: chess.Board, depth: int, max_time: float | None = None) -> PositionEval:
     if board.is_checkmate():
         # side to move is mated
         cp = -MATE_CP if board.turn == chess.WHITE else MATE_CP
         return PositionEval(cp, 0, 0.0 if board.turn == chess.WHITE else 100.0, [])
     if board.is_game_over():
         return PositionEval(0, None, 50.0, [])
-    info = engine.analyse(board, depth)
+    floor = min(depth, MIN_DEPTH)
+    info = engine.analyse(board, chess.engine.Limit(depth=floor))          # guaranteed minimum
+    if depth > floor:
+        deeper = engine.analyse(board, chess.engine.Limit(depth=depth, time=max_time))  # warm hash, time-boxed
+        if deeper.get("depth", 0) >= info.get("depth", 0) and "score" in deeper:
+            info = deeper
     score = info["score"].white()
     mate = score.mate()
     cp = score.score(mate_score=MATE_CP)
@@ -218,8 +230,10 @@ def _increment(tc: str | None) -> float:
 
 # ---------- main entry point ----------
 
-def analyse_game(engine: Engine, game: chess.pgn.Game, depth: int = 14,
-                 username: str | None = None, color: str | None = None) -> dict:
+def analyse_game(engine: Engine, game: chess.pgn.Game, depth: int = 16,
+                 username: str | None = None, color: str | None = None, progress=None) -> dict:
+    """progress(stage, done, total) is called as work proceeds (optional)."""
+    progress = progress or (lambda *a: None)
     board = game.board()
     nodes = list(game.mainline())
     if not nodes:
@@ -232,7 +246,10 @@ def analyse_game(engine: Engine, game: chess.pgn.Game, depth: int = 14,
     for node in nodes:
         board.push(node.move)
         boards.append(board.copy())
-    evals = [evaluate(engine, b, depth) for b in boards]
+    evals = []
+    for k, b in enumerate(boards):
+        evals.append(evaluate(engine, b, depth, POSITION_TIME))
+        progress("positions", k + 1, len(boards))
     rechecked: set[int] = set()
 
     def judge(i: int, node):
@@ -255,8 +272,9 @@ def analyse_game(engine: Engine, game: chess.pgn.Game, depth: int = 14,
             # Double-check before accusing: sacrifices often look bad at normal depth.
             for j in (i, i + 1):
                 if j not in rechecked:
-                    evals[j] = evaluate(engine, boards[j], depth + 6)
+                    evals[j] = evaluate(engine, boards[j], depth + 6, RECHECK_TIME)
                     rechecked.add(j)
+                    progress("rechecks", len(rechecked), None)
             mover, before, after, w_before, w_after, best, was_best, loss, label = judge(i, node)
 
         clock = node.clock()

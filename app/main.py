@@ -7,24 +7,25 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import queue
+import threading
 import time
 from collections import defaultdict
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import coach
-from .engine import Engine, analyse_game, game_headers, split_pgn
+from .engine import MIN_DEPTH, Engine, analyse_game, game_headers, split_pgn
 from .patterns import aggregate
 
 MAX_PGN_BYTES = 300_000
 MAX_GAMES = 50
 MAX_PLIES = 400
 MAX_DEPTH = int(os.environ.get("MAX_DEPTH", "20"))
-MIN_DEPTH = 14  # below this Stockfish misjudges sacrifices (tests show 15.Bxd7+ in the Opera Game flagged as a blunder at depth 12)
 REVIEWS_PER_IP_PER_DAY = int(os.environ.get("REVIEWS_PER_IP_PER_DAY", "30"))  # protects your API bill
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -116,6 +117,38 @@ def analyze(body: AnalyzeIn):
                             username=body.username, color=body.color)
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@app.post("/api/analyze_stream")
+def analyze_stream(body: AnalyzeIn):
+    """Same as /api/analyze, but streams progress as newline-delimited JSON:
+    {"type":"progress","stage":"positions","done":40,"total":95} ... then {"type":"result","analysis":{...}}"""
+    try:
+        game = split_pgn(body.pgn)[0]
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if len(list(game.mainline_moves())) > MAX_PLIES:
+        raise HTTPException(400, "That game is too long to analyse.")
+    q: queue.Queue = queue.Queue()
+
+    def work():
+        try:
+            a = analyse_game(state["engine"], game, depth=max(MIN_DEPTH, min(body.depth, MAX_DEPTH)),
+                             username=body.username, color=body.color,
+                             progress=lambda stage, done, total: q.put(
+                                 {"type": "progress", "stage": stage, "done": done, "total": total}))
+            q.put({"type": "result", "analysis": a})
+        except Exception as e:  # report instead of hanging the page
+            q.put({"type": "error", "detail": str(e)})
+        q.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def lines():
+        while (item := q.get()) is not None:
+            yield json.dumps(item) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
 
 
 @app.post("/api/review")

@@ -51,6 +51,8 @@ a month of games from your profile (Archive) and upload the .pgn file.
 | `COACH_MODEL` | `claude-sonnet-5-5` | Which Claude model writes the explanations. |
 | `STOCKFISH_PATH` | auto-detect | Path to the Stockfish binary. |
 | `MAX_DEPTH` | 20 | Highest engine depth a request may ask for (min is 14). |
+| `POSITION_TIME` | 0.8 | Extra seconds per position beyond depth 14 (depth 14 is always reached). |
+| `RECHECK_TIME` | 2.0 | Seconds for re-checking a move that looks like a mistake. |
 | `REVIEWS_PER_IP_PER_DAY` | 30 | Cap on Claude calls per visitor — protects your API bill if public. |
 
 ## Costs if you make it public
@@ -67,7 +69,7 @@ Claude. Before going public, consider moving Stockfish into the browser
 app/engine.py     Stockfish analysis, move labels, grounded facts per mistake
 app/coach.py      Claude prompts (rating-aware) + demo mode
 app/patterns.py   statistics across games (no AI)
-app/main.py       FastAPI server: /api/split, /api/analyze, /api/review, /api/patterns
+app/main.py       FastAPI server: /api/split, /api/analyze(_stream), /api/review, /api/patterns
 static/index.html the whole web page (board, eval graph, move list, coach, patterns)
 tests/            chess-correctness tests (pytest -q); tests/inspect.py prints a game's analysis
 sample_games/     test PGNs
