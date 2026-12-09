@@ -1,0 +1,149 @@
+"""Chess Coach web server.
+
+Run:  uvicorn app.main:app --reload     then open http://localhost:8000
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import time
+from collections import defaultdict
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from . import coach
+from .engine import Engine, analyse_game, game_headers, split_pgn
+from .patterns import aggregate
+
+MAX_PGN_BYTES = 300_000
+MAX_GAMES = 50
+MAX_PLIES = 400
+MAX_DEPTH = int(os.environ.get("MAX_DEPTH", "20"))
+MIN_DEPTH = 14  # below this Stockfish misjudges sacrifices (tests show 15.Bxd7+ in the Opera Game flagged as a blunder at depth 12)
+REVIEWS_PER_IP_PER_DAY = int(os.environ.get("REVIEWS_PER_IP_PER_DAY", "30"))  # protects your API bill
+
+STATIC = Path(__file__).resolve().parent.parent / "static"
+state: dict = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    state["engine"] = Engine()
+    yield
+    state["engine"].close()
+
+
+app = FastAPI(title="Chess Coach", lifespan=lifespan)
+
+_review_cache: dict[str, dict] = {}
+_usage: dict[str, list[float]] = defaultdict(list)
+
+
+def _check_quota(request: Request):
+    if not coach.coach_available():
+        return  # demo mode costs nothing
+    ip = request.client.host if request.client else "?"
+    now = time.time()
+    _usage[ip] = [t for t in _usage[ip] if now - t < 86_400]
+    if len(_usage[ip]) >= REVIEWS_PER_IP_PER_DAY:
+        raise HTTPException(429, "Daily coaching limit reached. Engine analysis still works.")
+    _usage[ip].append(now)
+
+
+class PgnIn(BaseModel):
+    pgn: str = Field(max_length=MAX_PGN_BYTES)
+
+
+class AnalyzeIn(PgnIn):
+    depth: int = 16
+    username: str | None = None
+    color: str | None = None
+
+
+class ReviewIn(BaseModel):
+    analysis: dict
+    rating: int | None = None
+
+
+class PatternsIn(BaseModel):
+    analyses: list[dict]
+    rating: int | None = None
+    with_coach: bool = True
+
+
+@app.get("/")
+def index():
+    return FileResponse(STATIC / "index.html")
+
+
+@app.get("/samples.pgn")
+def samples():
+    return FileResponse(STATIC.parent / "sample_games" / "samples.pgn", media_type="text/plain")
+
+
+@app.get("/api/status")
+def status():
+    return {"engine": state["engine"].name, "coach": coach.coach_available(), "model": coach.MODEL}
+
+
+@app.post("/api/split")
+def split(body: PgnIn):
+    try:
+        games = split_pgn(body.pgn)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if len(games) > MAX_GAMES:
+        raise HTTPException(400, f"Please send at most {MAX_GAMES} games at a time.")
+    return [{"index": i, "headers": game_headers(g), "pgn": str(g)} for i, g in enumerate(games)]
+
+
+@app.post("/api/analyze")
+def analyze(body: AnalyzeIn):
+    try:
+        games = split_pgn(body.pgn)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    game = games[0]
+    if len(list(game.mainline_moves())) > MAX_PLIES:
+        raise HTTPException(400, "That game is too long to analyse.")
+    try:
+        return analyse_game(state["engine"], game, depth=max(MIN_DEPTH, min(body.depth, MAX_DEPTH)),
+                            username=body.username, color=body.color)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/review")
+def review(body: ReviewIn, request: Request):
+    ucis = [m.get("uci") for m in body.analysis.get("moves", [])]
+    key = hashlib.sha256(json.dumps([ucis, body.analysis.get("player_color"), body.rating,
+                                     coach.coach_available()]).encode()).hexdigest()
+    if key in _review_cache:
+        return _review_cache[key]
+    _check_quota(request)
+    try:
+        out = coach.review_game(body.analysis, body.rating)
+    except Exception as e:  # surface API problems clearly
+        raise HTTPException(502, f"Coach unavailable: {e}")
+    _review_cache[key] = out
+    return out
+
+
+@app.post("/api/patterns")
+def patterns(body: PatternsIn, request: Request):
+    if not body.analyses:
+        raise HTTPException(400, "No games to summarise.")
+    stats = aggregate(body.analyses)
+    report = None
+    if body.with_coach and len(body.analyses) >= 2:
+        _check_quota(request)
+        try:
+            report = coach.review_patterns(stats, body.rating)
+        except Exception as e:
+            raise HTTPException(502, f"Coach unavailable: {e}")
+    return {"stats": stats, "report": report}

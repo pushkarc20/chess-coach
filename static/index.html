@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Coach</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --panel: #ffffff; --ink: #191919; --ink-2: #666666; --line: #e7e7e7; --axis: #c2c2c2;
+    --accent: #2f6b4f; --accent-ink: #ffffff;
+    --sq-light: #ece3d1; --sq-dark: #a7896a; --hl: rgba(246, 214, 85, .55);
+    --inacc: #fbb315; --mistake: #f18a59; --blunder: #dc3c3d; --good: #0aac23;
+    --graph-white: #ffffff; --graph-black: #3a3a3a;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121212; --panel: #191919; --ink: #efefef; --ink-2: #9c9c9c; --line: #303030; --axis: #474747;
+      --accent: #53c58a; --accent-ink: #0b0b0b; --sq-light: #c9b99a; --sq-dark: #7c6249;
+      --graph-white: #d9d9d9; --graph-black: #2a2a2a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: baseline; gap: 14px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  header .status { color: var(--ink-2); font-size: 13px; }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; border: 1px solid var(--line); }
+  main { max-width: 1240px; margin: 0 auto; padding: 20px 24px 60px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  textarea { width: 100%; min-height: 120px; font: 13px/1.4 ui-monospace, Menlo, monospace; padding: 10px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink); resize: vertical; }
+  input, select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 7px 14px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .muted { color: var(--ink-2); font-size: 13px; }
+  .err { color: var(--blunder); font-size: 14px; margin-top: 8px; }
+  label.f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-2); }
+
+  #games { margin-top: 16px; display: none; }
+  table.games { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.games td, table.games th { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  table.games th { font-size: 12px; color: var(--ink-2); font-weight: 500; }
+  table.games tr.sel { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  table.games tr[data-i] { cursor: pointer; }
+
+  #viewer { display: none; margin-top: 16px; grid-template-columns: minmax(300px, 480px) 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { #viewer { grid-template-columns: 1fr; } }
+  .boardwrap { position: relative; width: 100%; aspect-ratio: 1; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 0 var(--line); }
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: 100%; height: 100%; }
+  .sq { position: relative; display: flex; align-items: center; justify-content: center; user-select: none; }
+  .sq.l { background: var(--sq-light); } .sq.d { background: var(--sq-dark); }
+  .sq.hl::after { content: ""; position: absolute; inset: 0; background: var(--hl); }
+  .pc { position: relative; z-index: 1; font-size: min(8.6vw, 50px); line-height: 1; font-family: "Segoe UI Symbol", "DejaVu Sans", "Noto Sans Symbols 2", serif; font-variant-emoji: text; }
+  .pc.w { color: #fff; -webkit-text-stroke: 1.4px #222; } .pc.b { color: #1b1b1b; -webkit-text-stroke: .6px #1b1b1b; }
+  .coord { position: absolute; font-size: 10px; font-weight: 600; opacity: .7; z-index: 1; }
+  .coord.f { right: 3px; bottom: 1px; } .coord.r { left: 3px; top: 1px; }
+  .sq.l .coord { color: var(--sq-dark); } .sq.d .coord { color: var(--sq-light); }
+  svg.arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  .nav { display: flex; gap: 6px; margin-top: 10px; justify-content: center; }
+  .nav button { min-width: 44px; }
+
+  .movebox { margin-top: 10px; }
+  .now { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .now .mv { font-size: 18px; font-weight: 600; }
+  .tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; color: #0b0b0b; }
+  .tag.inaccuracy { background: var(--inacc); } .tag.mistake { background: var(--mistake); } .tag.blunder { background: var(--blunder); color: #fff; }
+  .tag.best, .tag.good { background: transparent; color: var(--ink-2); border: 1px solid var(--line); }
+
+  .moves { display: grid; grid-template-columns: 38px 1fr 1fr; font-size: 14px; max-height: 230px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .moves .n { color: var(--ink-2); padding: 3px 6px; background: var(--bg); }
+  .moves .m { padding: 3px 8px; cursor: pointer; display: flex; gap: 4px; align-items: center; }
+  .moves .m:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .moves .m.cur { background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 600; }
+  .sym { font-weight: 700; font-size: 12px; }
+  .sym.inaccuracy { color: #b07800; } .sym.mistake { color: #c45f2e; } .sym.blunder { color: var(--blunder); }
+  @media (prefers-color-scheme: dark) { .sym.inaccuracy { color: var(--inacc); } .sym.mistake { color: var(--mistake); } }
+
+  .graph { position: relative; margin-top: 4px; }
+  .graph svg { width: 100%; height: 120px; display: block; cursor: pointer; border-radius: 6px; }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    padding: 4px 8px; font-size: 12px; white-space: nowrap; transform: translate(-50%, -110%); display: none; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 10px 0; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .stat .big { font-size: 22px; font-weight: 650; }
+  .stat .who { font-size: 12px; color: var(--ink-2); }
+
+  .coach h3 { margin: 0 0 4px; font-size: 16px; }
+  .moment { border-top: 1px solid var(--line); padding: 10px 0; }
+  .moment .t { font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .moment p { margin: 4px 0; }
+  .moment .habit { font-size: 14px; color: var(--ink-2); }
+  .moment .habit b { color: var(--ink); }
+  ul.plain { padding-left: 18px; margin: 6px 0; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #patterns { display: none; margin-top: 16px; }
+  .bars .bar { display: grid; grid-template-columns: 230px 1fr 40px; gap: 8px; align-items: center; font-size: 13px; margin: 4px 0; }
+  .bars .track { height: 10px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  .bars .fill { height: 100%; background: var(--blunder); border-radius: 0 4px 4px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>♞ Chess Coach</h1>
+  <span class="status" id="status">connecting…</span>
+</header>
+<main>
+  <section class="card" id="input">
+    <h2>Paste one or more games (PGN)</h2>
+    <textarea id="pgn" placeholder="Paste PGN here — from chess.com: open a game → Share → PGN. You can paste many games at once."></textarea>
+    <div class="row" style="margin-top:10px">
+      <label class="f">Your username (to know which side you played)<input id="user" placeholder="e.g. your_chesscom_name"></label>
+      <label class="f">Your rating<input id="rating" type="number" value="1050" min="100" max="3000" style="width:90px"></label>
+      <label class="f">Engine depth<select id="depth"><option value="14">14 · fast</option><option value="16" selected>16 · normal</option><option value="20">20 · deep</option></select></label>
+      <label class="f">If no username matches, I played<select id="color"><option value="white">White</option><option value="black">Black</option></select></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="go">Analyse</button>
+      <input type="file" id="file" accept=".pgn,.txt" style="display:none">
+      <button id="upload">Upload .pgn file</button>
+      <button class="link" id="sample">Try sample games</button>
+      <span id="progress" class="muted"></span>
+    </div>
+    <div id="err" class="err"></div>
+  </section>
+
+  <section class="card" id="games">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Games</h2>
+      <button id="patternBtn" disabled>Find patterns across games</button></div>
+    <table class="games"><thead><tr><th>#</th><th>Game</th><th>You</th><th>Result</th><th>Accuracy</th><th>Mistakes / Blunders</th></tr></thead><tbody id="gameRows"></tbody></table>
+  </section>
+
+  <section class="card" id="patterns"></section>
+
+  <section id="viewer">
+    <div class="card">
+      <div class="boardwrap"><div class="board" id="board"></div><svg class="arrows" id="arrows" viewBox="0 0 8 8"></svg></div>
+      <div class="nav">
+        <button data-nav="start" title="Start">⏮</button><button data-nav="prev" title="Previous (←)">◀</button>
+        <button data-nav="next" title="Next (→)">▶</button><button data-nav="end" title="End">⏭</button>
+        <button data-nav="flip" title="Flip board">⇅</button>
+      </div>
+      <div class="movebox" id="now"></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0" id="gameTitle"></h2><span class="muted" id="gameMeta"></span></div>
+        <div class="stats" id="stats"></div>
+        <div class="graph" id="graph"></div>
+        <div class="muted" style="margin:4px 0 10px">White's winning chances over the game · click to jump · dots mark mistakes</div>
+        <div class="moves" id="moves"></div>
+      </div>
+      <div class="card coach" id="coach"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+const SYM = { inaccuracy: "?!", mistake: "?", blunder: "??" };
+const FLAG = ["inaccuracy", "mistake", "blunder"];
+const S = { games: [], analyses: [], cur: -1, ply: 0, flip: false, reviews: {} };
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || `Request failed (${r.status})`);
+  return j;
+}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+api("/api/status").then(s => {
+  $("#status").innerHTML = `${esc(s.engine)} · coach: ${s.coach ? `<span class="badge">Claude (${esc(s.model)})</span>`
+    : `<span class="badge" title="Set ANTHROPIC_API_KEY on the server for real explanations">demo mode – no API key</span>`}`;
+}).catch(() => $("#status").textContent = "server not reachable");
+
+// ---------- input ----------
+$("#upload").onclick = () => $("#file").click();
+$("#file").onchange = async e => { const f = e.target.files[0]; if (f) $("#pgn").value = await f.text(); };
+$("#sample").onclick = async () => { $("#pgn").value = await (await fetch("/samples.pgn")).text(); $("#user").value = "demo_player"; };
+$("#go").onclick = analyseAll;
+
+async function analyseAll() {
+  $("#err").textContent = "";
+  const pgn = $("#pgn").value.trim();
+  if (!pgn) { $("#err").textContent = "Paste a PGN first."; return; }
+  $("#go").disabled = true;
+  try {
+    S.games = await api("/api/split", { pgn });
+    S.analyses = []; S.reviews = {}; S.cur = -1;
+    $("#games").style.display = "block"; $("#patterns").style.display = "none"; $("#viewer").style.display = "none";
+    renderRows();
+    for (let i = 0; i < S.games.length; i++) {
+      $("#progress").innerHTML = `<span class="spinner"></span> Analysing game ${i + 1} of ${S.games.length}…`;
+      try {
+        S.analyses[i] = await api("/api/analyze", { pgn: S.games[i].pgn, depth: +$("#depth").value,
+          username: $("#user").value.trim() || null, color: $("#color").value });
+      } catch (e) { S.analyses[i] = { error: e.message }; }
+      renderRows();
+      if (i === 0 && !S.analyses[0].error) openGame(0);
+    }
+    $("#progress").textContent = `Done — ${S.games.length} game${S.games.length > 1 ? "s" : ""} analysed.`;
+    $("#patternBtn").disabled = S.analyses.filter(a => !a.error).length < 2;
+  } catch (e) { $("#err").textContent = e.message; $("#progress").textContent = ""; }
+  $("#go").disabled = false;
+}
+
+function resultFor(a) {
+  const r = a.headers.result, me = a.player_color;
+  if (r === "1/2-1/2") return "Draw";
+  if (r === "1-0") return me === "white" ? "Win" : "Loss";
+  if (r === "0-1") return me === "black" ? "Win" : "Loss";
+  return "—";
+}
+
+function renderRows() {
+  $("#gameRows").innerHTML = S.games.map((g, i) => {
+    const a = S.analyses[i], h = g.headers;
+    const name = `${esc(h.white || "White")} – ${esc(h.black || "Black")}`;
+    if (!a) return `<tr><td>${i + 1}</td><td>${name}</td><td colspan="4" class="muted">waiting…</td></tr>`;
+    if (a.error) return `<tr><td>${i + 1}</td><td>${name}</td><td colspan="4" class="err">${esc(a.error)}</td></tr>`;
+    const s = a.summary[a.player_color];
+    return `<tr data-i="${i}" class="${i === S.cur ? "sel" : ""}"><td>${i + 1}</td><td>${name}<div class="muted">${esc(h.opening || "")}</div></td>
+      <td>${a.player_color}</td><td>${resultFor(a)}</td><td>${s.accuracy}%</td><td>${s.mistakes} / ${s.blunders}</td></tr>`;
+  }).join("");
+  document.querySelectorAll("#gameRows tr[data-i]").forEach(tr => tr.onclick = () => openGame(+tr.dataset.i));
+}
+
+// ---------- game viewer ----------
+function openGame(i) {
+  S.cur = i; const a = S.analyses[i];
+  S.flip = a.player_color === "black"; S.ply = 0;
+  $("#viewer").style.display = "grid"; renderRows();
+  const h = a.headers;
+  $("#gameTitle").textContent = `${h.white || "White"} vs ${h.black || "Black"}`;
+  $("#gameMeta").textContent = [h.opening, h.result, h.time_control && `TC ${h.time_control}`].filter(Boolean).join(" · ");
+  const st = side => { const s = a.summary[side]; return `<div class="stat"><div class="who">${side === a.player_color ? "You" : "Opponent"} · ${side}</div>
+      <div class="big">${s.accuracy}%</div><div class="muted">${s.inaccuracies} inaccuracies · ${s.mistakes} mistakes · ${s.blunders} blunders</div></div>`; };
+  $("#stats").innerHTML = st("white") + st("black");
+  renderMoveList(); renderGraph(); renderCoach(); go(a.key_moments.length ? a.key_moments[0] - 1 : 0);
+  $("#viewer").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function fenAt(a, ply) { return ply === 0 ? a.start_fen : a.moves[ply - 1].fen_after; }
+
+function go(ply) {
+  const a = S.analyses[S.cur]; S.ply = Math.max(0, Math.min(a.moves.length, ply));
+  renderBoard(); renderNow();
+  document.querySelectorAll(".moves .m").forEach(el => el.classList.toggle("cur", +el.dataset.ply === S.ply));
+  const cur = document.querySelector(".moves .m.cur"); if (cur) cur.scrollIntoView({ block: "nearest" });
+  const cx = document.querySelector("#graph .cursor"); if (cx) { const x = gx(S.ply, a.moves.length); cx.setAttribute("x1", x); cx.setAttribute("x2", x); }
+}
+
+const sqXY = (sq) => { const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1; return S.flip ? [7 - f, r] : [f, 7 - r]; };
+
+function renderBoard() {
+  const a = S.analyses[S.cur], rows = fenAt(a, S.ply).split(" ")[0].split("/");
+  const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
+  rows.forEach((row, ri) => { let fi = 0; for (const ch of row) { if (/\d/.test(ch)) fi += +ch; else { grid[7 - ri][fi] = ch; fi++; } } });
+  const last = S.ply > 0 ? a.moves[S.ply - 1].uci : null;
+  const hl = last ? [last.slice(0, 2), last.slice(2, 4)] : [];
+  let html = "";
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const f = S.flip ? 7 - x : x, r = S.flip ? y : 7 - y, name = String.fromCharCode(97 + f) + (r + 1), p = grid[r][f];
+    const dark = (f + r) % 2 === 0;
+    html += `<div class="sq ${dark ? "d" : "l"} ${hl.includes(name) ? "hl" : ""}">`
+      + (y === 7 ? `<span class="coord f">${String.fromCharCode(97 + f)}</span>` : "")
+      + (x === 0 ? `<span class="coord r">${r + 1}</span>` : "")
+      + (p ? `<span class="pc ${p === p.toUpperCase() ? "w" : "b"}">${GLYPH[p.toLowerCase()]}︎</span>` : "") + `</div>`;
+  }
+  $("#board").innerHTML = html;
+  // arrows: what was played next (if it was a mistake) in red, engine's best in green
+  const next = a.moves[S.ply];
+  let svg = `<defs>${["g", "r"].map(k => `<marker id="ah${k}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${k === "g" ? "#15a34a" : "#dc3c3d"}"/></marker>`).join("")}</defs>`;
+  const arrow = (uci, color, id) => { const [x1, y1] = sqXY(uci.slice(0, 2)), [x2, y2] = sqXY(uci.slice(2, 4));
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), k = (len - .35) / len;
+    return `<line x1="${x1 + .5}" y1="${y1 + .5}" x2="${x1 + .5 + dx * k}" y2="${y1 + .5 + dy * k}" stroke="${color}" stroke-width=".16" stroke-linecap="round" opacity=".85" marker-end="url(#ah${id})"/>`; };
+  if (next && FLAG.includes(next.label)) svg += arrow(next.uci, "#dc3c3d", "r");
+  if (next && next.best_uci && next.label !== "best") svg += arrow(next.best_uci, "#15a34a", "g");
+  $("#arrows").innerHTML = svg;
+}
+
+function moveName(m) { return `${m.move_number}${m.color === "white" ? "." : "…"} ${m.san}`; }
+
+function renderNow() {
+  const a = S.analyses[S.cur], m = a.moves[S.ply - 1], next = a.moves[S.ply];
+  let html = "";
+  if (m) {
+    html += `<div class="now"><span class="mv">${esc(moveName(m))}</span><span class="tag ${m.label}">${m.label}</span>
+      <span class="muted">eval ${esc(m.eval_after)}${m.clock != null ? ` · ${fmtClock(m.clock)} left` : ""}${m.time_spent != null ? ` · thought ${m.time_spent}s` : ""}</span></div>`;
+    if (FLAG.includes(m.label)) html += `<div class="muted">Better was <b>${esc(m.best_san)}</b>. <button class="link" onclick="go(${S.ply - 1})">See it on the board</button></div>`;
+  } else html += `<div class="muted">Starting position</div>`;
+  if (next && FLAG.includes(next.label))
+    html += `<div style="margin-top:6px">Next, <b>${esc(moveName(next))}</b> was a <span class="tag ${next.label}">${next.label}</span> —
+      <span style="color:#dc3c3d">red arrow</span> = played, <span style="color:#15a34a">green arrow</span> = best (${esc(next.best_san)}).</div>`;
+  else if (next && next.best_san) html += `<div class="muted" style="margin-top:6px">Engine's best here: <b>${esc(next.best_san)}</b> (green arrow)</div>`;
+  $("#now").innerHTML = html;
+}
+const fmtClock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function renderMoveList() {
+  const a = S.analyses[S.cur]; let html = "";
+  const cell = m => m ? `<div class="m" data-ply="${m.ply}">${esc(m.san)}${SYM[m.label] ? `<span class="sym ${m.label}">${SYM[m.label]}</span>` : ""}</div>` : `<div class="m"></div>`;
+  let i = 0; const mv = a.moves;
+  if (mv[0] && mv[0].color === "black") { html += `<div class="n">${mv[0].move_number}</div><div class="m"></div>${cell(mv[0])}`; i = 1; }
+  for (; i < mv.length; i += 2) html += `<div class="n">${mv[i].move_number}</div>${cell(mv[i])}${cell(mv[i + 1])}`;
+  $("#moves").innerHTML = html;
+  document.querySelectorAll(".moves .m[data-ply]").forEach(el => el.onclick = () => go(+el.dataset.ply));
+}
+
+// ---------- evaluation graph (single series: White's winning chances) ----------
+const GW = 600, GH = 120;
+const gx = (ply, n) => (n ? ply / n : 0) * GW;
+function renderGraph() {
+  const a = S.analyses[S.cur], n = a.moves.length;
+  const pts = [[0, a.start_win_white], ...a.moves.map(m => [m.ply, m.win_white_after])];
+  const y = w => GH - (w / 100) * GH;
+  const line = pts.map(([p, w], i) => `${i ? "L" : "M"}${gx(p, n).toFixed(1)},${y(w).toFixed(1)}`).join(" ");
+  const area = `${line} L${GW},${GH} L0,${GH} Z`;
+  const color = { inaccuracy: "var(--inacc)", mistake: "var(--mistake)", blunder: "var(--blunder)" };
+  const dots = a.moves.filter(m => FLAG.includes(m.label) && m.label !== "inaccuracy").map(m =>
+    `<circle cx="${gx(m.ply, n)}" cy="${y(m.win_white_after)}" r="4.5" fill="${color[m.label]}" stroke="var(--panel)" stroke-width="2"/>`).join("");
+  $("#graph").innerHTML = `<svg viewBox="0 0 ${GW} ${GH}" preserveAspectRatio="none" role="img" aria-label="Evaluation graph">
+      <rect width="${GW}" height="${GH}" fill="var(--graph-black)"/>
+      <path d="${area}" fill="var(--graph-white)"/>
+      <line x1="0" x2="${GW}" y1="${GH / 2}" y2="${GH / 2}" stroke="var(--axis)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+      <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <line class="cursor" x1="0" x2="0" y1="0" y2="${GH}" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      <line class="hover" x1="-10" x2="-10" y1="0" y2="${GH}" stroke="var(--ink-2)" stroke-width="1" vector-effect="non-scaling-stroke" opacity=".6"/>
+      ${dots}</svg><div class="tip" id="tip"></div>`;
+  const svg = $("#graph svg"), tip = $("#tip");
+  const plyAt = e => { const r = svg.getBoundingClientRect(); return Math.round(((e.clientX - r.left) / r.width) * n); };
+  svg.onmousemove = e => {
+    const p = Math.max(0, Math.min(n, plyAt(e))), m = a.moves[p - 1], r = svg.getBoundingClientRect();
+    svg.querySelector(".hover").setAttribute("x1", gx(p, n)); svg.querySelector(".hover").setAttribute("x2", gx(p, n));
+    tip.style.display = "block"; tip.style.left = (e.clientX - r.left) + "px"; tip.style.top = "0px";
+    tip.innerHTML = m ? `${esc(moveName(m))} · ${esc(m.eval_after)}${SYM[m.label] ? ` · <b>${m.label}</b>` : ""}` : "Start";
+  };
+  svg.onmouseleave = () => { tip.style.display = "none"; svg.querySelector(".hover").setAttribute("x1", -10); svg.querySelector(".hover").setAttribute("x2", -10); };
+  svg.onclick = e => go(plyAt(e));
+}
+
+// ---------- coach ----------
+function renderCoach() {
+  const r = S.reviews[S.cur];
+  if (!r) { $("#coach").innerHTML = `<h2>Coach review</h2><p class="muted">Get plain-language explanations of your key moments, pitched at your rating.</p>
+      <button class="primary" id="reviewBtn">Explain my mistakes</button>`; $("#reviewBtn").onclick = getReview; return; }
+  if (r.loading) { $("#coach").innerHTML = `<h2>Coach review</h2><span class="spinner"></span> Your coach is looking at the game…`; return; }
+  if (r.error) { $("#coach").innerHTML = `<h2>Coach review</h2><div class="err">${esc(r.error)}</div>`; return; }
+  const a = S.analyses[S.cur], byPly = Object.fromEntries(a.moves.map(m => [m.ply, m]));
+  const mom = (r.moments || []).map(x => { const m = byPly[x.ply]; return `<div class="moment">
+      <div class="t">${m ? `<button class="link" onclick="go(${x.ply - 1})">${esc(moveName(m))}</button><span class="tag ${m.label}">${m.label}</span>` : ""}${esc(x.title)}</div>
+      <p>${esc(x.what_happened)}</p><p>${esc(x.better)}</p><p class="habit"><b>Habit:</b> ${esc(x.habit)}</p></div>`; }).join("");
+  const gifts = (r.opponent_gifts || []).length ? `<div class="moment"><div class="t">Chances you could have taken</div><ul class="plain">${r.opponent_gifts.map(g =>
+      `<li><button class="link" onclick="go(${g.ply})">move ${byPly[g.ply] ? esc(moveName(byPly[g.ply])) : g.ply}</button> — ${esc(g.note)}</li>`).join("")}</ul></div>` : "";
+  $("#coach").innerHTML = `<h2>Coach review</h2><h3>${esc(r.headline)}</h3><p>${esc(r.story)}</p>${mom}${gifts}
+    <div class="moment"><div class="t">What to practise</div><ul class="plain">${(r.practice || []).map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>
+    ${r._usage ? `<div class="muted">${r._usage.model} · ${r._usage.input_tokens + r._usage.output_tokens} tokens</div>` : ""}`;
+}
+async function getReview() {
+  const i = S.cur; S.reviews[i] = { loading: true }; renderCoach();
+  try { S.reviews[i] = await api("/api/review", { analysis: S.analyses[i], rating: +$("#rating").value || null }); }
+  catch (e) { S.reviews[i] = { error: e.message }; }
+  if (S.cur === i) renderCoach();
+}
+
+// ---------- patterns across games ----------
+$("#patternBtn").onclick = async () => {
+  const done = S.analyses.filter(a => a && !a.error);
+  const el = $("#patterns"); el.style.display = "block";
+  el.innerHTML = `<h2>Patterns across ${done.length} games</h2><span class="spinner"></span> Looking for patterns…`;
+  try {
+    const { stats: s, report: r } = await api("/api/patterns", { analyses: done, rating: +$("#rating").value || null });
+    const maxT = Math.max(1, ...s.error_types.map(e => e.count));
+    const phase = Object.entries(s.errors_by_phase).map(([p, v]) => `${p}: ${v.errors} errors in ${v.moves} moves`).join(" · ");
+    el.innerHTML = `<h2>Patterns across ${s.games} games</h2>
+      ${r ? `<h3 style="margin:4px 0">${esc(r.headline)}</h3>` : ""}
+      <p class="muted">Results: ${Object.entries(s.results).map(([k, v]) => `${v} ${k}${v > 1 ? "s" : ""}`).join(", ")} ·
+        ${s.per_game} mistakes+blunders per game · ${phase}${s.avg_first_blunder_move ? ` · first blunder around move ${s.avg_first_blunder_move}` : ""}
+        ${s.quick_errors.of_timed ? ` · ${s.quick_errors.under_5s} of ${s.quick_errors.of_timed} timed errors came after under 5s of thought` : ""}</p>
+      <div class="bars">${s.error_types.map(e => `<div class="bar"><span>${esc(e.label)}</span><div class="track"><div class="fill" style="width:${100 * e.count / maxT}%"></div></div><span>${e.count}</span></div>`).join("")}</div>
+      ${r ? `${(r.patterns || []).map(p => `<div class="moment"><div class="t">${esc(p.title)}</div><p class="muted">${esc(p.evidence)}</p><p>${esc(p.fix)}</p></div>`).join("")}
+        ${(r.strengths || []).length ? `<div class="moment"><div class="t">Strengths</div><ul class="plain">${r.strengths.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+        <div class="moment"><div class="t">This week's plan</div><ul class="plain">${(r.weekly_plan || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}`;
+  } catch (e) { el.innerHTML = `<h2>Patterns</h2><div class="err">${esc(e.message)}</div>`; }
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+};
+
+// ---------- keyboard & nav ----------
+document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
+  if (S.cur < 0) return; const n = S.analyses[S.cur].moves.length, k = b.dataset.nav;
+  if (k === "flip") { S.flip = !S.flip; renderBoard(); return; }
+  go({ start: 0, prev: S.ply - 1, next: S.ply + 1, end: n }[k]);
+});
+document.addEventListener("keydown", e => {
+  if (S.cur < 0 || ["TEXTAREA", "INPUT", "SELECT"].includes(e.target.tagName)) return;
+  if (e.key === "ArrowLeft") go(S.ply - 1); if (e.key === "ArrowRight") go(S.ply + 1);
+});
+</script>
+</body>
+</html>
