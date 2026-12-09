@@ -1,12 +1,16 @@
 # ♞ Chess Coach
 
-Paste your games (PGN) → Stockfish analyses every move → Claude explains your
+[![tests](https://github.com/pushkarc20/chess-coach/actions/workflows/tests.yml/badge.svg)](https://github.com/pushkarc20/chess-coach/actions/workflows/tests.yml)
+
+Fetch your games from chess.com (or paste PGN) → Stockfish analyses every move → Claude explains your
 mistakes **at your rating level** and finds patterns across many games.
 
 ![Chess Coach reviewing a real game: board with played (red) and best (green) move arrows, evaluation graph, annotated move list and a Claude coach review](docs/coach-review.png)
 
 *A real game reviewed by Claude: engine arrows on the board, evaluation graph with mistakes marked, and coaching pitched at a ~1000 rating.*
 
+- **Your chess.com games in one click**: type a username, pick how many games and the
+  time control; games come from chess.com's public API (no login, no key).
 - **Whole-game analysis**: every position evaluated by Stockfish; moves labelled
   best / good / inaccuracy / mistake / blunder using win-probability loss (same
   thresholds as Lichess). Moves that look bad get re-checked deeper so sacrifices
@@ -17,8 +21,10 @@ mistakes **at your rating level** and finds patterns across many games.
   never to invent variations.
 - **Coach review** (Claude): headline lesson, each key moment explained in plain
   language + a thinking habit, chances your opponent gave you, what to practise.
-- **Patterns** across games: errors by phase, error types, time usage, results
-  by opening → Claude turns it into a weekly plan.
+- **Patterns** across games: errors by phase, error types, results by opening →
+  Claude turns it into a weekly plan.
+- **How you use your clock** (from chess.com clock data): think time per phase, how
+  often fast vs. slow moves go wrong, time-trouble errors, games lost on time.
 - Works without an API key in **demo mode** (template text instead of Claude).
 
 ## Run it locally
@@ -42,8 +48,8 @@ uvicorn app.main:app --reload
 # open http://localhost:8000  → "Try sample games"
 ```
 
-Getting your games from chess.com: open a game → Share → PGN → copy. Or download
-a month of games from your profile (Archive) and upload the .pgn file.
+Getting your games: type your chess.com username in the app. (Or paste a PGN from
+any site: on chess.com open a game → Share → PGN.)
 
 ## Settings (environment variables)
 
@@ -55,6 +61,7 @@ a month of games from your profile (Archive) and upload the .pgn file.
 | `MAX_DEPTH` | 20 | Highest engine depth a request may ask for (min is 14). |
 | `POSITION_TIME` | 0.8 | Extra seconds per position beyond depth 14 (depth 14 is always reached). |
 | `RECHECK_TIME` | 2.0 | Seconds for re-checking a move that looks like a mistake. |
+| `CHESSCOM_USER_AGENT` | `chess-coach/0.1 (+repo URL)` | How the app identifies itself to chess.com's API (they ask for a contact). |
 | `REVIEWS_PER_IP_PER_DAY` | 30 | Cap on Claude calls per visitor — protects your API bill if public. |
 
 ## Costs if you make it public
@@ -70,19 +77,20 @@ Claude. Before going public, consider moving Stockfish into the browser
 ```
 app/engine.py     Stockfish analysis, move labels, grounded facts per mistake
 app/coach.py      Claude prompts (rating-aware) + demo mode
-app/patterns.py   statistics across games (no AI)
-app/main.py       FastAPI server: /api/split, /api/analyze(_stream), /api/review, /api/patterns
+app/patterns.py   statistics across games incl. clock use (no AI)
+app/chesscom.py   fetches recent games from chess.com's public API
+app/main.py       FastAPI server: /api/chesscom, /api/split, /api/analyze(_stream), /api/review, /api/patterns
 static/index.html the whole web page (board, eval graph, move list, coach, patterns)
-tests/            chess-correctness tests (pytest -q); tests/inspect.py prints a game's analysis
+tests/            pytest -q: chess correctness, chess.com client (recorded data, no network), clock stats;
+                  tests/inspect.py prints a game's analysis
 sample_games/     test PGNs
 ```
 
 ## Ideas for next steps
 
-1. Fetch games directly by chess.com username (public API: `api.chess.com/pub/player/<name>/games/archives`).
-2. Turn your blunders into puzzles you practise (spaced repetition).
-3. Move Stockfish into the browser for a cheap public version.
-4. Weekly scheduled report e-mailed to you.
+1. Turn your blunders into puzzles you practise (spaced repetition).
+2. Move Stockfish into the browser for a cheap public version.
+3. Weekly scheduled report e-mailed to you.
 
 ## License
 

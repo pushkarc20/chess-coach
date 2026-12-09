@@ -1,0 +1,149 @@
+{
+ "https://api.chess.com/pub/player/pushkarc20/games/archives": {
+  "archives": [
+   "https://api.chess.com/pub/player/pushkarc20/games/2026/10",
+   "https://api.chess.com/pub/player/pushkarc20/games/2026/11"
+  ]
+ },
+ "https://api.chess.com/pub/player/pushkarc20/games/2026/11": {
+  "games": [
+   {
+    "url": "https://www.chess.com/game/live/1793876184",
+    "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.12.01\"]\n[White \"pushkarc20\"]\n[Black \"trapper99\"]\n[Result \"0-1\"]\n[WhiteElo \"1050\"]\n[BlackElo \"1080\"]\n[TimeControl \"600+5\"]\n[Termination \"trapper99 won by checkmate\"]\n[Opening \"Italian Game: Blackburne Shilling Gambit\"]\n\n1. e4 {[%clk 0:10:03]} 1... e5 {[%clk 0:10:02]} 2. Nf3 {[%clk 0:10:05]} 2... Nc6 {[%clk 0:10:04]}\n3. Bc4 {[%clk 0:10:06]} 3... Nd4 {[%clk 0:10:05]} 4. Nxe5 {[%clk 0:09:50]} 4... Qg5 {[%clk 0:10:02]}\n5. Nxf7 {[%clk 0:09:20]} 5... Qxg2 {[%clk 0:10:03]} 6. Rf1 {[%clk 0:08:40]} 6... Qxe4+ {[%clk 0:10:01]}\n7. Be2 {[%clk 0:08:30]} 7... Nf3# {[%clk 0:10:02]} 0-1",
+    "time_control": "600+5",
+    "end_time": 1793876184,
+    "rated": true,
+    "time_class": "rapid",
+    "rules": "chess",
+    "white": {
+     "rating": 1050,
+     "result": "lose",
+     "username": "pushkarc20"
+    },
+    "black": {
+     "rating": 1080,
+     "result": "win",
+     "username": "trapper99"
+    }
+   },
+   {
+    "url": "https://www.chess.com/game/live/1793870000",
+    "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.12.01\"]\n[White \"pushkarc20\"]\n[Black \"trapper99\"]\n[Result \"0-1\"]\n[WhiteElo \"1050\"]\n[BlackElo \"1080\"]\n[TimeControl \"600+5\"]\n[Termination \"trapper99 won by checkmate\"]\n[Opening \"Italian Game: Blackburne Shilling Gambit\"]\n\n1. e4 {[%clk 0:10:03]} 1... e5 {[%clk 0:10:02]} 2. Nf3 {[%clk 0:10:05]} 2... Nc6 {[%clk 0:10:04]}\n3. Bc4 {[%clk 0:10:06]} 3... Nd4 {[%clk 0:10:05]} 4. Nxe5 {[%clk 0:09:50]} 4... Qg5 {[%clk 0:10:02]}\n5. Nxf7 {[%clk 0:09:20]} 5... Qxg2 {[%clk 0:10:03]} 6. Rf1 {[%clk 0:08:40]} 6... Qxe4+ {[%clk 0:10:01]}\n7. Be2 {[%clk 0:08:30]} 7... Nf3# {[%clk 0:10:02]} 0-1",
+    "time_control": "600+5",
+    "end_time": 1793870000,
+    "rated": true,
+    "time_class": "blitz",
+    "rules": "chess",
+    "white": {
+     "rating": 1050,
+     "result": "lose",
+     "username": "pushkarc20"
+    },
+    "black": {
+     "rating": 1080,
+     "result": "win",
+     "username": "trapper99"
+    }
+   },
+   {
+    "url": "https://www.chess.com/game/live/1793860000",
+    "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.12.01\"]\n[White \"pushkarc20\"]\n[Black \"trapper99\"]\n[Result \"0-1\"]\n[WhiteElo \"1050\"]\n[BlackElo \"1080\"]\n[TimeControl \"600+5\"]\n[Termination \"trapper99 won by checkmate\"]\n[Opening \"Italian Game: Blackburne Shilling Gambit\"]\n\n1. e4 {[%clk 0:10:03]} 1... e5 {[%clk 0:10:02]} 2. Nf3 {[%clk 0:10:05]} 2... Nc6 {[%clk 0:10:04]}\n3. Bc4 {[%clk 0:10:06]} 3... Nd4 {[%clk 0:10:05]} 4. Nxe5 {[%clk 0:09:50]} 4... Qg5 {[%clk 0:10:02]}\n5. Nxf7 {[%clk 0:09:20]} 5... Qxg2 {[%clk 0:10:03]} 6. Rf1 {[%clk 0:08:40]} 6... Qxe4+ {[%clk 0:10:01]}\n7. Be2 {[%clk 0:08:30]} 7... Nf3# {[%clk 0:10:02]} 0-1",
+    "time_control": "600+5",
+    "end_time": 1793860000,
+    "rated": true,
+    "time_class": "rapid",
+    "rules": "chess960",
+    "white": {
+     "rating": 1050,
+     "result": "lose",
+     "username": "pushkarc20"
+    },
+    "black": {
+     "rating": 1080,
+     "result": "win",
+     "username": "trapper99"
+    }
+   },
+   {
+    "url": "https://www.chess.com/game/live/1793850000",
+    "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.12.01\"]\n[White \"pushkarc20\"]\n[Black \"trapper99\"]\n[Result \"0-1\"]\n[WhiteElo \"1050\"]\n[BlackElo \"1080\"]\n[TimeControl \"600+5\"]\n[Termination \"trapper99 won by checkmate\"]\n[Opening \"Italian Game: Blackburne Shilling Gambit\"]\n\n1. e4 {[%clk 0:10:03]} 1... e5 {[%clk 0:10:02]} 2. Nf3 {[%clk 0:10:05]} 2... Nc6 {[%clk 0:10:04]}\n3. Bc4 {[%clk 0:10:06]} 3... Nd4 {[%clk 0:10:05]} 4. Nxe5 {[%clk 0:09:50]} 4... Qg5 {[%clk 0:10:02]}\n5. Nxf7 {[%clk 0:09:20]} 5... Qxg2 {[%clk 0:10:03]} 6. Rf1 {[%clk 0:08:40]} 6... Qxe4+ {[%clk 0:10:01]}\n7. Be2 {[%clk 0:08:30]} 7... Nf3# {[%clk 0:10:02]} 0-1",
+    "time_control": "600+5",
+    "end_time": 1793850000,
+    "rated": true,
+    "time_class": "daily",
+    "rules": "chess",
+    "white": {
+     "rating": 1050,
+     "result": "lose",
+     "username": "pushkarc20"
+    },
+    "black": {
+     "rating": 1080,
+     "result": "win",
+     "username": "trapper99"
+    }
+   },
+   {
+    "url": "https://www.chess.com/game/live/1793840000",
+    "pgn": "",
+    "time_control": "600+5",
+    "end_time": 1793840000,
+    "rated": true,
+    "time_class": "rapid",
+    "rules": "chess",
+    "white": {
+     "rating": 1050,
+     "result": "lose",
+     "username": "pushkarc20"
+    },
+    "black": {
+     "rating": 1080,
+     "result": "win",
+     "username": "trapper99"
+    }
+   }
+  ]
+ },
+ "https://api.chess.com/pub/player/pushkarc20/games/2026/10": {
+  "games": [
+   {
+    "url": "https://www.chess.com/game/live/1791000000",
+    "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.12.01\"]\n[White \"someone\"]\n[Black \"pushkarc20\"]\n[Result \"0-1\"]\n[WhiteElo \"1050\"]\n[BlackElo \"1080\"]\n[TimeControl \"600+5\"]\n[Termination \"pushkarc20 won by checkmate\"]\n[Opening \"Italian Game: Blackburne Shilling Gambit\"]\n\n1. e4 {[%clk 0:10:03]} 1... e5 {[%clk 0:10:02]} 2. Nf3 {[%clk 0:10:05]} 2... Nc6 {[%clk 0:10:04]}\n3. Bc4 {[%clk 0:10:06]} 3... Nd4 {[%clk 0:10:05]} 4. Nxe5 {[%clk 0:09:50]} 4... Qg5 {[%clk 0:10:02]}\n5. Nxf7 {[%clk 0:09:20]} 5... Qxg2 {[%clk 0:10:03]} 6. Rf1 {[%clk 0:08:40]} 6... Qxe4+ {[%clk 0:10:01]}\n7. Be2 {[%clk 0:08:30]} 7... Nf3# {[%clk 0:10:02]} 0-1",
+    "time_control": "600+5",
+    "end_time": 1791000000,
+    "rated": true,
+    "time_class": "rapid",
+    "rules": "chess",
+    "white": {
+     "rating": 1050,
+     "result": "win",
+     "username": "someone"
+    },
+    "black": {
+     "rating": 1080,
+     "result": "checkmated",
+     "username": "pushkarc20"
+    }
+   },
+   {
+    "url": "https://www.chess.com/game/live/1791100000",
+    "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.12.01\"]\n[White \"pushkarc20\"]\n[Black \"trapper99\"]\n[Result \"0-1\"]\n[WhiteElo \"1050\"]\n[BlackElo \"1080\"]\n[TimeControl \"600+5\"]\n[Termination \"trapper99 won by checkmate\"]\n[Opening \"Italian Game: Blackburne Shilling Gambit\"]\n\n1. e4 {[%clk 0:10:03]} 1... e5 {[%clk 0:10:02]} 2. Nf3 {[%clk 0:10:05]} 2... Nc6 {[%clk 0:10:04]}\n3. Bc4 {[%clk 0:10:06]} 3... Nd4 {[%clk 0:10:05]} 4. Nxe5 {[%clk 0:09:50]} 4... Qg5 {[%clk 0:10:02]}\n5. Nxf7 {[%clk 0:09:20]} 5... Qxg2 {[%clk 0:10:03]} 6. Rf1 {[%clk 0:08:40]} 6... Qxe4+ {[%clk 0:10:01]}\n7. Be2 {[%clk 0:08:30]} 7... Nf3# {[%clk 0:10:02]} 0-1",
+    "time_control": "600+5",
+    "end_time": 1791100000,
+    "rated": true,
+    "time_class": "rapid",
+    "rules": "chess",
+    "white": {
+     "rating": 1050,
+     "result": "lose",
+     "username": "pushkarc20"
+    },
+    "black": {
+     "rating": 1080,
+     "result": "win",
+     "username": "trapper99"
+    }
+   }
+  ]
+ }
+}

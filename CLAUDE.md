@@ -9,6 +9,9 @@ Chess analysis app: Stockfish computes facts, Claude explains them. Read README.
   add it to `moment_facts()` in engine.py and pass it through the prompt — don't ask the model to work it out.
 - Engine depth below 14 mislabels sacrifices (the Opera Game's 15.Bxd7+ shows as a blunder). Keep `MIN_DEPTH`.
 - Win% thresholds (5/10/15) and the accuracy formula follow Lichess. Change only with a test showing why.
+- chess.com API (app/chesscom.py): one request at a time, always send the User-Agent, validate usernames
+  before building URLs. Tests never touch the network: they use tests/fixtures/chesscom_api.json
+  (real field names, invented games). CI must pass without network or API keys.
 - Never put API keys in code. `ANTHROPIC_API_KEY` comes from the environment; without it the app runs in demo mode.
 
 ## Useful commands

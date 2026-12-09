@@ -1,0 +1,22 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install Stockfish
+        run: sudo apt-get update && sudo apt-get install -y stockfish
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+      - name: Run tests (no API key or network needed)
+        env:
+          STOCKFISH_PATH: /usr/games/stockfish
+        run: pytest -q

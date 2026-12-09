@@ -16,10 +16,73 @@ TAG_LABELS = {
 
 
 def _initial_seconds(tc: str | None) -> float | None:
+    """Starting clock in seconds from a PGN TimeControl like "600" or "180+2".
+    Daily games ("1/86400") and unknown values return None."""
     try:
-        return float(tc.split("+")[0]) if tc and tc not in ("-", "?") else None
+        return float(tc.split("+")[0]) if tc and tc not in ("-", "?") and "/" not in tc else None
     except ValueError:
         return None
+
+
+THINK_BUCKETS = [("under 5s", 0, 5), ("5-20s", 5, 20), ("over 20s", 20, float("inf"))]
+
+
+def time_trouble_line(initial: float) -> float:
+    """Seconds left below which a player is 'in time trouble': 10% of the clock, at least 30s."""
+    return max(30.0, 0.1 * initial)
+
+
+def clock_stats(analyses: list[dict]) -> dict | None:
+    """How the player uses their clock (live games with clock data only; daily games are skipped).
+    Everything is counted from the player's own moves."""
+    games = 0
+    think = {"opening": [], "middlegame": [], "endgame": []}
+    buckets = {label: {"moves": 0, "errors": 0} for label, _, _ in THINK_BUCKETS}
+    tt = {"games_reached": 0, "moves": 0, "errors": 0}
+    lost_on_time = 0
+    for a in analyses:
+        initial = _initial_seconds(a["headers"].get("time_control"))
+        mine = [m for m in a["moves"] if m["color"] == a["player_color"]]
+        if not initial or not any(m["clock"] is not None for m in mine):
+            continue
+        games += 1
+        line, reached = time_trouble_line(initial), False
+        for m in mine:
+            err = m["label"] in ("mistake", "blunder")
+            if m["time_spent"] is not None:
+                think[m["phase"]].append(m["time_spent"])
+                for label, lo, hi in THINK_BUCKETS:
+                    if lo <= m["time_spent"] < hi:
+                        buckets[label]["moves"] += 1
+                        buckets[label]["errors"] += err
+            if m["clock"] is not None and m["clock"] < line:
+                reached = True
+                tt["moves"] += 1
+                tt["errors"] += err
+        tt["games_reached"] += reached
+        term = (a["headers"].get("termination") or "").lower()
+        if "on time" in term and _points(a) == 0.0:
+            lost_on_time += 1
+    if not games:
+        return None
+    return {
+        "timed_games": games,
+        "avg_think_s_by_phase": {p: round(sum(v) / len(v), 1) for p, v in think.items() if v},
+        "error_rate_by_think_time": [
+            {"bucket": label, "moves": b["moves"], "errors": b["errors"],
+             "error_pct": round(100 * b["errors"] / b["moves"], 1) if b["moves"] else None}
+            for label, b in buckets.items()],
+        "time_trouble": {**tt, "definition": "under 10% of starting time (min 30s)",
+                         "error_pct": round(100 * tt["errors"] / tt["moves"], 1) if tt["moves"] else None},
+        "lost_on_time": lost_on_time,
+    }
+
+
+def _points(a: dict) -> float | None:
+    pts = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}.get(a["headers"].get("result", "*"))
+    if pts is not None and a["player_color"] == "black":
+        pts = 1 - pts
+    return pts
 
 
 def aggregate(analyses: list[dict]) -> dict:
@@ -30,16 +93,12 @@ def aggregate(analyses: list[dict]) -> dict:
     errors_by_phase = Counter()
     moves_by_phase = Counter()
     tags = Counter()
-    time_trouble_errors = 0
     errors_total = 0
     first_blunder_moves = []
 
     for a in analyses:
         me = a["player_color"]
-        res = a["headers"].get("result", "*")
-        pts = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}.get(res)
-        if pts is not None and me == "black":
-            pts = 1 - pts
+        pts = _points(a)
         outcome = {1.0: "win", 0.0: "loss", 0.5: "draw"}.get(pts, "unknown")
         results[outcome] += 1
         acc = a["summary"][me]["accuracy"]
@@ -50,7 +109,6 @@ def aggregate(analyses: list[dict]) -> dict:
         by_opening[op]["points"] += pts or 0
         by_opening[op]["accuracy"].append(acc)
 
-        initial = _initial_seconds(a["headers"].get("time_control"))
         first_blunder = None
         for m in a["moves"]:
             if m["color"] != me:
@@ -62,20 +120,10 @@ def aggregate(analyses: list[dict]) -> dict:
                 for t in m.get("facts", {}).get("tags", []):
                     if t in TAG_LABELS:
                         tags[t] += 1
-                if m["clock"] is not None and (m["clock"] < 60 or (initial and m["clock"] < 0.1 * initial)):
-                    time_trouble_errors += 1
                 if m["label"] == "blunder" and first_blunder is None:
                     first_blunder = m["move_number"]
         if first_blunder:
             first_blunder_moves.append(first_blunder)
-
-    # how often a mistake/blunder came after very little thought
-    quick_errors = sum(1 for a in analyses for m in a["moves"]
-                       if m["color"] == a["player_color"] and m["label"] in ("mistake", "blunder")
-                       and m["time_spent"] is not None and m["time_spent"] < 5)
-    timed_errors = sum(1 for a in analyses for m in a["moves"]
-                       if m["color"] == a["player_color"] and m["label"] in ("mistake", "blunder")
-                       and m["time_spent"] is not None)
 
     def color_line(c):
         rows = by_color.get(c, [])
@@ -95,8 +143,7 @@ def aggregate(analyses: list[dict]) -> dict:
         "errors_by_phase": {p: {"errors": errors_by_phase[p], "moves": moves_by_phase[p]}
                             for p in ("opening", "middlegame", "endgame") if moves_by_phase[p]},
         "error_types": [{"tag": t, "label": TAG_LABELS[t], "count": c} for t, c in tags.most_common()],
-        "time_trouble_errors": time_trouble_errors,
-        "quick_errors": {"under_5s": quick_errors, "of_timed": timed_errors},
+        "clock": clock_stats(analyses),
         "avg_first_blunder_move": round(sum(first_blunder_moves) / len(first_blunder_moves), 1) if first_blunder_moves else None,
         "openings": sorted(
             [{"opening": k, "games": v["games"], "score_pct": round(100 * v["points"] / v["games"]),

@@ -182,7 +182,9 @@ def review_patterns(stats: dict, rating: int | None = None) -> dict:
         return demo_patterns(stats)
     prompt = (f"The student is {level_guide(rating)}\n\nSTATISTICS ACROSS THEIR RECENT GAMES (JSON, computed by "
               f"Stockfish analysis):\n{json.dumps(stats, indent=1)}\n\nFind the 2-4 patterns that cost the most points "
-              "and build a practical weekly plan. Only cite numbers that appear above.")
+              "and build a practical weekly plan. Only cite numbers that appear above. "
+              "The `clock` section shows how they use their time (think time, error rate by think time, time trouble); "
+              "treat time management as a pattern only if those numbers show one.")
     return _call(PATTERN_TOOL, prompt, 5000)
 
 

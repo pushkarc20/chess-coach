@@ -109,7 +109,15 @@
 </header>
 <main>
   <section class="card" id="input">
-    <h2>Paste one or more games (PGN)</h2>
+    <h2>Get your games from chess.com</h2>
+    <div class="row">
+      <label class="f">chess.com username<input id="ccUser" placeholder="e.g. your_chesscom_name" autocomplete="off"></label>
+      <label class="f">How many<select id="ccCount"><option>5</option><option selected>10</option><option>20</option><option>30</option></select></label>
+      <label class="f">Time control<select id="ccClass"><option value="">All</option><option value="rapid">Rapid</option><option value="blitz">Blitz</option><option value="bullet">Bullet</option><option value="daily">Daily</option></select></label>
+      <button class="primary" id="ccGo" style="align-self:flex-end">Fetch &amp; analyse</button>
+    </div>
+    <div class="muted" style="margin:6px 0 16px">Most recent games first · uses chess.com's public data, no login needed · each game takes up to a minute to analyse</div>
+    <h2>…or paste games (PGN)</h2>
     <textarea id="pgn" placeholder="Paste PGN here — from chess.com: open a game → Share → PGN. You can paste many games at once."></textarea>
     <div class="row" style="margin-top:10px">
       <label class="f">Your username (to know which side you played)<input id="user" placeholder="e.g. your_chesscom_name"></label>
@@ -122,6 +130,7 @@
       <input type="file" id="file" accept=".pgn,.txt" style="display:none">
       <button id="upload">Upload .pgn file</button>
       <button class="link" id="sample">Try sample games</button>
+      <button id="stop" style="display:none">Stop</button>
       <span id="progress" class="muted"></span>
     </div>
     <div id="err" class="err"></div>
@@ -184,18 +193,48 @@ $("#upload").onclick = () => $("#file").click();
 $("#file").onchange = async e => { const f = e.target.files[0]; if (f) $("#pgn").value = await f.text(); };
 $("#sample").onclick = async () => { $("#pgn").value = await (await fetch("/samples.pgn")).text(); $("#user").value = "demo_player"; };
 $("#go").onclick = analyseAll;
+$("#ccGo").onclick = fetchChessCom;
+$("#stop").onclick = () => { S.stop = true; $("#stop").disabled = true; };
 
 async function analyseAll() {
   $("#err").textContent = "";
   const pgn = $("#pgn").value.trim();
   if (!pgn) { $("#err").textContent = "Paste a PGN first."; return; }
-  $("#go").disabled = true;
+  busy(true);
+  try { await runGames(await api("/api/split", { pgn })); }
+  catch (e) { $("#err").textContent = e.message; $("#progress").textContent = ""; }
+  busy(false);
+}
+
+async function fetchChessCom() {
+  $("#err").textContent = "";
+  const username = $("#ccUser").value.trim();
+  if (!username) { $("#err").textContent = "Type your chess.com username first."; return; }
+  busy(true);
+  $("#progress").innerHTML = `<span class="spinner"></span> Fetching games from chess.com…`;
   try {
-    S.games = await api("/api/split", { pgn });
+    const cls = $("#ccClass").value;
+    const res = await api("/api/chesscom", { username, count: +$("#ccCount").value, time_classes: cls ? [cls] : null });
+    $("#user").value = res.username;                       // so each game knows which side you played
+    if (res.games[0].player_rating) $("#rating").value = res.games[0].player_rating;  // coach pitches at your current rating
+    await runGames(res.games);
+  } catch (e) { $("#err").textContent = e.message; $("#progress").textContent = ""; }
+  busy(false);
+}
+
+function busy(on) {
+  ["#go", "#ccGo"].forEach(id => $(id).disabled = on);
+  $("#stop").style.display = on ? "" : "none"; $("#stop").disabled = false;
+}
+
+async function runGames(games) {
+  {
+    S.games = games; S.stop = false;
     S.analyses = []; S.reviews = {}; S.cur = -1;
     $("#games").style.display = "block"; $("#patterns").style.display = "none"; $("#viewer").style.display = "none";
     renderRows();
     for (let i = 0; i < S.games.length; i++) {
+      if (S.stop) { S.games = S.games.slice(0, i); renderRows(); break; }
       const label = `Analysing game ${i + 1} of ${S.games.length}`;
       $("#progress").innerHTML = `<span class="spinner"></span> ${label}…`;
       try {
@@ -208,10 +247,9 @@ async function analyseAll() {
       renderRows();
       if (i === 0 && !S.analyses[0].error) openGame(0);
     }
-    $("#progress").textContent = `Done — ${S.games.length} game${S.games.length > 1 ? "s" : ""} analysed.`;
-    $("#patternBtn").disabled = S.analyses.filter(a => !a.error).length < 2;
-  } catch (e) { $("#err").textContent = e.message; $("#progress").textContent = ""; }
-  $("#go").disabled = false;
+    $("#progress").textContent = `${S.stop ? "Stopped" : "Done"} — ${S.games.length} game${S.games.length !== 1 ? "s" : ""} analysed.`;
+    $("#patternBtn").disabled = S.analyses.filter(a => a && !a.error).length < 2;
+  }
 }
 
 // Streams progress lines from the server; resolves with the finished analysis.
@@ -252,7 +290,7 @@ function renderRows() {
     if (!a) return `<tr><td>${i + 1}</td><td>${name}</td><td colspan="4" class="muted">waiting…</td></tr>`;
     if (a.error) return `<tr><td>${i + 1}</td><td>${name}</td><td colspan="4" class="err">${esc(a.error)}</td></tr>`;
     const s = a.summary[a.player_color];
-    return `<tr data-i="${i}" class="${i === S.cur ? "sel" : ""}"><td>${i + 1}</td><td>${name}<div class="muted">${esc(h.opening || "")}</div></td>
+    return `<tr data-i="${i}" class="${i === S.cur ? "sel" : ""}"><td>${i + 1}</td><td>${name}<div class="muted">${[g.time_class, h.date, h.opening].filter(Boolean).map(esc).join(" · ")}</div></td>
       <td>${a.player_color}</td><td>${resultFor(a)}</td><td>${s.accuracy}%</td><td>${s.mistakes} / ${s.blunders}</td></tr>`;
   }).join("");
   document.querySelectorAll("#gameRows tr[data-i]").forEach(tr => tr.onclick = () => openGame(+tr.dataset.i));
@@ -265,12 +303,27 @@ function openGame(i) {
   $("#viewer").style.display = "grid"; renderRows();
   const h = a.headers;
   $("#gameTitle").textContent = `${h.white || "White"} vs ${h.black || "Black"}`;
-  $("#gameMeta").textContent = [h.opening, h.result, h.time_control && `TC ${h.time_control}`].filter(Boolean).join(" · ");
+  $("#gameMeta").innerHTML = [h.opening, h.result, h.time_control && `TC ${h.time_control}`].filter(Boolean).map(esc).join(" · ")
+    + (h.link && h.link.startsWith("https://www.chess.com/") ? ` · <a href="${esc(h.link)}" target="_blank" rel="noopener">open on chess.com</a>` : "");
   const st = side => { const s = a.summary[side]; return `<div class="stat"><div class="who">${side === a.player_color ? "You" : "Opponent"} · ${side}</div>
       <div class="big">${s.accuracy}%</div><div class="muted">${s.inaccuracies} inaccuracies · ${s.mistakes} mistakes · ${s.blunders} blunders</div></div>`; };
-  $("#stats").innerHTML = st("white") + st("black");
+  $("#stats").innerHTML = st("white") + st("black") + gameClockLine(a);
   renderMoveList(); renderGraph(); renderCoach(); go(a.key_moments.length ? a.key_moments[0] - 1 : 0);
   $("#viewer").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// One line on how you used your clock in this game (only when the PGN has clock times).
+function gameClockLine(a) {
+  const mine = a.moves.filter(m => m.color === a.player_color && m.time_spent != null);
+  if (!mine.length) return "";
+  const avg = mine.reduce((t, m) => t + m.time_spent, 0) / mine.length;
+  const longest = mine.reduce((x, m) => m.time_spent > x.time_spent ? m : x);
+  const errs = mine.filter(m => m.label === "mistake" || m.label === "blunder");
+  const fast = errs.filter(m => m.time_spent < 5).length;
+  const last = a.moves.filter(m => m.color === a.player_color && m.clock != null).pop();
+  return `<div class="muted" style="grid-column:1/-1">⏱ You averaged ${avg.toFixed(1)}s per move · longest think ${Math.round(longest.time_spent)}s on ${esc(moveName(longest))}`
+    + (errs.length ? ` · ${fast} of ${errs.length} mistakes/blunders came after under 5s` : "")
+    + (last ? ` · ${fmtClock(last.clock)} left at the end` : "") + `</div>`;
 }
 
 function fenAt(a, ply) { return ply === 0 ? a.start_fen : a.moves[ply - 1].fen_after; }
@@ -407,9 +460,11 @@ $("#patternBtn").onclick = async () => {
     const phase = Object.entries(s.errors_by_phase).map(([p, v]) => `${p}: ${v.errors} errors in ${v.moves} moves`).join(" · ");
     el.innerHTML = `<h2>Patterns across ${s.games} games</h2>
       ${r ? `<h3 style="margin:4px 0">${esc(r.headline)}</h3>` : ""}
-      <p class="muted">Results: ${Object.entries(s.results).map(([k, v]) => `${v} ${k}${v > 1 ? "s" : ""}`).join(", ")} ·
+      <p class="muted">Results: ${Object.entries(s.results).map(([k, v]) => `${v} ${v === 1 ? k : ({ loss: "losses", win: "wins", draw: "draws" }[k] || k)}`).join(", ")} ·
         ${s.per_game} mistakes+blunders per game · ${phase}${s.avg_first_blunder_move ? ` · first blunder around move ${s.avg_first_blunder_move}` : ""}
-        ${s.quick_errors.of_timed ? ` · ${s.quick_errors.under_5s} of ${s.quick_errors.of_timed} timed errors came after under 5s of thought` : ""}</p>
+</p>
+      ${clockSection(s.clock)}
+      ${s.error_types.length ? `<div class="t" style="font-weight:600;margin:12px 0 4px">Most common mistake types</div>` : ""}
       <div class="bars">${s.error_types.map(e => `<div class="bar"><span>${esc(e.label)}</span><div class="track"><div class="fill" style="width:${100 * e.count / maxT}%"></div></div><span>${e.count}</span></div>`).join("")}</div>
       ${r ? `${(r.patterns || []).map(p => `<div class="moment"><div class="t">${esc(p.title)}</div><p class="muted">${esc(p.evidence)}</p><p>${esc(p.fix)}</p></div>`).join("")}
         ${(r.strengths || []).length ? `<div class="moment"><div class="t">Strengths</div><ul class="plain">${r.strengths.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
@@ -417,6 +472,21 @@ $("#patternBtn").onclick = async () => {
   } catch (e) { el.innerHTML = `<h2>Patterns</h2><div class="err">${esc(e.message)}</div>`; }
   el.scrollIntoView({ behavior: "smooth", block: "start" });
 };
+
+function clockSection(c) {
+  if (!c) return "";
+  const rows = c.error_rate_by_think_time.filter(r => r.moves);
+  const max = Math.max(1, ...rows.map(r => r.error_pct || 0));
+  const phase = Object.entries(c.avg_think_s_by_phase).map(([p, v]) => `${p} ${v}s`).join(" · ");
+  const tt = c.time_trouble;
+  return `<div class="moment"><div class="t">⏱ How you use your clock <span class="muted" style="font-weight:400">(${c.timed_games} timed game${c.timed_games > 1 ? "s" : ""})</span></div>
+    <p class="muted" style="margin:2px 0 8px">Average think time per move: ${phase || "—"}</p>
+    <div class="muted" style="font-size:12px;margin-bottom:2px">How often a move was a mistake or blunder, by how long you thought</div>
+    <div class="bars">${rows.map(r => `<div class="bar"><span>Thought ${esc(r.bucket)} <span class="muted">(${r.moves} moves)</span></span>
+      <div class="track"><div class="fill" style="width:${100 * (r.error_pct || 0) / max}%;background:var(--mistake)"></div></div><span>${r.error_pct}%</span></div>`).join("")}</div>
+    <p style="margin:8px 0 0">${tt.games_reached ? `You got into time trouble (${esc(tt.definition)}) in <b>${tt.games_reached}</b> game${tt.games_reached > 1 ? "s" : ""}; ${tt.errors} of your ${tt.moves} moves there were mistakes or blunders${tt.error_pct != null ? ` (${tt.error_pct}%)` : ""}.` : "You never got into time trouble."}
+      ${c.lost_on_time ? ` You lost <b>${c.lost_on_time}</b> game${c.lost_on_time > 1 ? "s" : ""} on time.` : ""}</p></div>`;
+}
 
 // ---------- keyboard & nav ----------
 document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
