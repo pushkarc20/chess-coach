@@ -32,8 +32,10 @@ sudo apt install stockfish        # Ubuntu/Debian
 # 2. Python deps (Python 3.10+)
 pip install -r requirements.txt
 
-# 3. Optional: real coaching
-export ANTHROPIC_API_KEY=sk-ant-...   # from console.anthropic.com (pay-per-use, separate from a Claude subscription)
+# 3. Optional: real coaching — put your key in a .env file in the project folder
+#    (loaded automatically; never committed). Key from console.anthropic.com,
+#    pay-per-use, separate from a Claude subscription.
+echo 'ANTHROPIC_API_KEY=sk-ant-...' > .env
 
 # 4. Start
 uvicorn app.main:app --reload
