@@ -35,7 +35,7 @@ Rules:
 - Pitch everything at the student's level. Short sentences. No jargon unless you explain it.
 - Evaluations like +1.5 mean White is better by about a pawn and a half; M2 means a forced mate in 2.
 - Be encouraging but don't sugar-coat. Mention good things only if they are real.
-Always answer by calling the provided tool."""
+Answer only with JSON matching the requested schema."""
 
 GAME_TOOL = {
     "name": "game_review",
@@ -136,20 +136,39 @@ def build_game_prompt(analysis: dict, rating: int | None) -> str:
             "If there are no key moments, say what went well.")
 
 
-def _call(tool: dict, prompt: str, max_tokens: int = 2000) -> dict:
+def _strict(schema: dict) -> dict:
+    """Structured outputs need additionalProperties: false and every property required, on every object."""
+    if schema.get("type") == "object":
+        schema["additionalProperties"] = False
+        schema["required"] = list(schema.get("properties", {}))
+        for v in schema.get("properties", {}).values():
+            _strict(v)
+    elif schema.get("type") == "array" and isinstance(schema.get("items"), dict):
+        _strict(schema["items"])
+    return schema
+
+
+def _call(tool: dict, prompt: str, max_tokens: int = 6000) -> dict:
+    """Ask Claude for JSON matching `tool["input_schema"]` using structured outputs.
+    (Newer models reject forced tool use, so we don't use tools here.)"""
     client = _client()
+    schema = _strict(json.loads(json.dumps(tool["input_schema"])))
     resp = client.messages.create(
         model=MODEL, max_tokens=max_tokens, system=SYSTEM,
-        tools=[tool], tool_choice={"type": "tool", "name": tool["name"]},
         messages=[{"role": "user", "content": prompt}],
+        # sent via extra_body so it works with any version of the anthropic package
+        extra_body={"output_config": {"format": {"type": "json_schema", "schema": schema}}},
     )
-    for block in resp.content:
-        if block.type == "tool_use":
-            out = dict(block.input)
-            out["_usage"] = {"input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens,
-                             "model": MODEL}
-            return out
-    raise RuntimeError("The coach did not return a review.")
+    if resp.stop_reason == "max_tokens":
+        raise RuntimeError("The review was cut off (max_tokens). Try again or raise max_tokens in coach.py.")
+    if resp.stop_reason == "refusal":
+        raise RuntimeError("The model declined to write this review.")
+    text = next((b.text for b in resp.content if b.type == "text"), None)
+    if not text:
+        raise RuntimeError("The coach did not return a review.")
+    out = json.loads(text)
+    out["_usage"] = {"input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens, "model": MODEL}
+    return out
 
 
 def review_game(analysis: dict, rating: int | None = None) -> dict:
@@ -164,7 +183,7 @@ def review_patterns(stats: dict, rating: int | None = None) -> dict:
     prompt = (f"The student is {level_guide(rating)}\n\nSTATISTICS ACROSS THEIR RECENT GAMES (JSON, computed by "
               f"Stockfish analysis):\n{json.dumps(stats, indent=1)}\n\nFind the 2-4 patterns that cost the most points "
               "and build a practical weekly plan. Only cite numbers that appear above.")
-    return _call(PATTERN_TOOL, prompt, 1500)
+    return _call(PATTERN_TOOL, prompt, 5000)
 
 
 # ---------- demo mode (no API key): plain templates from the engine facts ----------
