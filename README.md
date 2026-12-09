@@ -88,3 +88,6 @@ sample_games/     test PGNs
 
 MIT — see [LICENSE](LICENSE). Stockfish is a separate program (GPL-3.0) that this app
 runs as an external process; it is not included in this repository.
+
+Chess piece images: the "Cburnett" set by Colin M.L. Burnett, used under the BSD
+license — see [static/pieces/LICENSE.md](static/pieces/LICENSE.md).

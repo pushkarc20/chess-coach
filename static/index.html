@@ -53,8 +53,7 @@
   .sq { position: relative; display: flex; align-items: center; justify-content: center; user-select: none; }
   .sq.l { background: var(--sq-light); } .sq.d { background: var(--sq-dark); }
   .sq.hl::after { content: ""; position: absolute; inset: 0; background: var(--hl); }
-  .pc { position: relative; z-index: 1; font-size: min(8.6vw, 50px); line-height: 1; font-family: "Segoe UI Symbol", "DejaVu Sans", "Noto Sans Symbols 2", serif; font-variant-emoji: text; }
-  .pc.w { color: #fff; -webkit-text-stroke: 1.4px #222; } .pc.b { color: #1b1b1b; -webkit-text-stroke: .6px #1b1b1b; }
+  .pc { position: relative; z-index: 1; width: 92%; height: 92%; pointer-events: none; -webkit-user-drag: none; }
   .coord { position: absolute; font-size: 10px; font-weight: 600; opacity: .7; z-index: 1; }
   .coord.f { right: 3px; bottom: 1px; } .coord.r { left: 3px; top: 1px; }
   .sq.l .coord { color: var(--sq-dark); } .sq.d .coord { color: var(--sq-light); }
@@ -161,7 +160,8 @@
 
 <script>
 const $ = s => document.querySelector(s);
-const GLYPH = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+// Piece images: Cburnett set (Colin M.L. Burnett), used under the BSD license — see static/pieces/LICENSE.md
+const pieceImg = p => `/static/pieces/${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}.svg`;
 const SYM = { inaccuracy: "?!", mistake: "?", blunder: "??" };
 const FLAG = ["inaccuracy", "mistake", "blunder"];
 const S = { games: [], analyses: [], cur: -1, ply: 0, flip: false, reviews: {} };
@@ -298,7 +298,7 @@ function renderBoard() {
     html += `<div class="sq ${dark ? "d" : "l"} ${hl.includes(name) ? "hl" : ""}">`
       + (y === 7 ? `<span class="coord f">${String.fromCharCode(97 + f)}</span>` : "")
       + (x === 0 ? `<span class="coord r">${r + 1}</span>` : "")
-      + (p ? `<span class="pc ${p === p.toUpperCase() ? "w" : "b"}">${GLYPH[p.toLowerCase()]}︎</span>` : "") + `</div>`;
+      + (p ? `<img class="pc" src="${pieceImg(p)}" alt="${p}">` : "") + `</div>`;
   }
   $("#board").innerHTML = html;
   // arrows: what was played next (if it was a mistake) in red, engine's best in green
