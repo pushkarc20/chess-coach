@@ -3,6 +3,10 @@
 Paste your games (PGN) → Stockfish analyses every move → Claude explains your
 mistakes **at your rating level** and finds patterns across many games.
 
+![Chess Coach reviewing a game: board with played (red) and best (green) move arrows, evaluation graph, annotated move list and coach review](docs/screenshot.png)
+
+*Reviewing a game that fell into the Blackburne Shilling trap (coach shown in demo mode).*
+
 - **Whole-game analysis**: every position evaluated by Stockfish; moves labelled
   best / good / inaccuracy / mistake / blunder using win-probability loss (same
   thresholds as Lichess). Moves that look bad get re-checked deeper so sacrifices
@@ -75,3 +79,8 @@ sample_games/     test PGNs
 2. Turn your blunders into puzzles you practise (spaced repetition).
 3. Move Stockfish into the browser for a cheap public version.
 4. Weekly scheduled report e-mailed to you.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Stockfish is a separate program (GPL-3.0) that this app
+runs as an external process; it is not included in this repository.
