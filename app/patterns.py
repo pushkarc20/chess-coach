@@ -61,7 +61,7 @@ def clock_stats(analyses: list[dict]) -> dict | None:
                 tt["errors"] += err
         tt["games_reached"] += reached
         term = (a["headers"].get("termination") or "").lower()
-        if "on time" in term and _points(a) == 0.0:
+        if ("on time" in term or "time forfeit" in term) and _points(a) == 0.0:  # chess.com / Lichess wording
             lost_on_time += 1
     if not games:
         return None

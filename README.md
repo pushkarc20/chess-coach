@@ -2,15 +2,16 @@
 
 [![tests](https://github.com/pushkarc20/chess-coach/actions/workflows/tests.yml/badge.svg)](https://github.com/pushkarc20/chess-coach/actions/workflows/tests.yml)
 
-Fetch your games from chess.com (or paste PGN) → Stockfish analyses every move → Claude explains your
+Fetch your games from chess.com or Lichess (or paste PGN) → Stockfish analyses every move → Claude explains your
 mistakes **at your rating level** and finds patterns across many games.
 
 ![Chess Coach reviewing a real game: board with played (red) and best (green) move arrows, evaluation graph, annotated move list and a Claude coach review](docs/coach-review.png)
 
 *A real game reviewed by Claude: engine arrows on the board, evaluation graph with mistakes marked, and coaching pitched at a ~1000 rating.*
 
-- **Your chess.com games in one click**: type a username, pick how many games and the
-  time control; games come from chess.com's public API (no login, no key).
+- **Your games in one click, from chess.com or Lichess**: pick the site, type a username,
+  choose how many games and a time control (all time controls by default). Games come
+  from each site's public API (no login, no key).
 - **Whole-game analysis**: every position evaluated by Stockfish; moves labelled
   best / good / inaccuracy / mistake / blunder using win-probability loss (same
   thresholds as Lichess). Moves that look bad get re-checked deeper so sacrifices
@@ -48,7 +49,7 @@ uvicorn app.main:app --reload
 # open http://localhost:8000  → "Try sample games"
 ```
 
-Getting your games: type your chess.com username in the app. (Or paste a PGN from
+Getting your games: pick chess.com or Lichess and type your username in the app. (Or paste a PGN from
 any site: on chess.com open a game → Share → PGN.)
 
 ## Settings (environment variables)
@@ -62,6 +63,7 @@ any site: on chess.com open a game → Share → PGN.)
 | `POSITION_TIME` | 0.8 | Extra seconds per position beyond depth 14 (depth 14 is always reached). |
 | `RECHECK_TIME` | 2.0 | Seconds for re-checking a move that looks like a mistake. |
 | `CHESSCOM_USER_AGENT` | `chess-coach/0.1 (+repo URL)` | How the app identifies itself to chess.com's API (they ask for a contact). |
+| `LICHESS_USER_AGENT` | `chess-coach/0.1 (+repo URL)` | Same, for the Lichess API. |
 | `REVIEWS_PER_IP_PER_DAY` | 30 | Cap on Claude calls per visitor — protects your API bill if public. |
 
 ## Costs if you make it public
@@ -79,9 +81,10 @@ app/engine.py     Stockfish analysis, move labels, grounded facts per mistake
 app/coach.py      Claude prompts (rating-aware) + demo mode
 app/patterns.py   statistics across games incl. clock use (no AI)
 app/chesscom.py   fetches recent games from chess.com's public API
-app/main.py       FastAPI server: /api/chesscom, /api/split, /api/analyze(_stream), /api/review, /api/patterns
+app/lichess.py    fetches recent games from Lichess's public API
+app/main.py       FastAPI server: /api/games (chess.com or Lichess), /api/split, /api/analyze(_stream), /api/review, /api/patterns
 static/index.html the whole web page (board, eval graph, move list, coach, patterns)
-tests/            pytest -q: chess correctness, chess.com client (recorded data, no network), clock stats;
+tests/            pytest -q: chess correctness, chess.com + Lichess clients (recorded data, no network), clock stats;
                   tests/inspect.py prints a game's analysis
 sample_games/     test PGNs
 ```

@@ -61,7 +61,7 @@ def recent_games(username: str, count: int = 20, time_classes: list[str] | None 
     count = max(1, min(int(count), 50))
     wanted = set(time_classes or TIME_CLASSES) & set(TIME_CLASSES)
     if not wanted:
-        raise ChessComError("Pick at least one time control.")
+        raise ChessComError("Chess.com has no classical time control; its longest are Rapid and Daily.")
 
     if month:
         if not re.match(r"^\d{4}/\d{2}$", month):

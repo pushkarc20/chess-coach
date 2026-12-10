@@ -109,14 +109,15 @@
 </header>
 <main>
   <section class="card" id="input">
-    <h2>Get your games from chess.com</h2>
+    <h2>Get your games</h2>
     <div class="row">
-      <label class="f">chess.com username<input id="ccUser" placeholder="e.g. your_chesscom_name" autocomplete="off"></label>
+      <label class="f">From<select id="ccSource"><option value="chesscom" selected>Chess.com</option><option value="lichess">Lichess</option></select></label>
+      <label class="f">Username<input id="ccUser" placeholder="e.g. your_username" autocomplete="off"></label>
       <label class="f">How many<select id="ccCount"><option>5</option><option selected>10</option><option>20</option><option>30</option></select></label>
-      <label class="f">Time control<select id="ccClass"><option value="">All</option><option value="rapid">Rapid</option><option value="blitz">Blitz</option><option value="bullet">Bullet</option><option value="daily">Daily</option></select></label>
+      <label class="f">Time control<select id="ccClass"><option value="" selected>All time controls</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="classical" id="optClassical" hidden>Classical</option><option value="daily" id="optDaily">Daily</option></select></label>
       <button class="primary" id="ccGo" style="align-self:flex-end">Fetch &amp; analyse</button>
     </div>
-    <div class="muted" style="margin:6px 0 16px">Most recent games first · uses chess.com's public data, no login needed · each game takes up to a minute to analyse</div>
+    <div class="muted" style="margin:6px 0 16px">Most recent games first · uses the site's public data, no login needed · each game takes up to a minute to analyse</div>
     <h2>…or paste games (PGN)</h2>
     <textarea id="pgn" placeholder="Paste PGN here — from chess.com: open a game → Share → PGN. You can paste many games at once."></textarea>
     <div class="row" style="margin-top:10px">
@@ -194,6 +195,13 @@ $("#file").onchange = async e => { const f = e.target.files[0]; if (f) $("#pgn")
 $("#sample").onclick = async () => { $("#pgn").value = await (await fetch("/samples.pgn")).text(); $("#user").value = "demo_player"; };
 $("#go").onclick = analyseAll;
 $("#ccGo").onclick = fetchChessCom;
+// Lichess has a Classical category and calls daily games "Correspondence"; chess.com has neither name.
+$("#ccSource").onchange = () => {
+  const li = $("#ccSource").value === "lichess";
+  $("#optClassical").hidden = !li;
+  $("#optDaily").textContent = li ? "Correspondence" : "Daily";
+  if (!li && $("#ccClass").value === "classical") $("#ccClass").value = "";  // back to All time controls
+};
 $("#stop").onclick = () => { S.stop = true; $("#stop").disabled = true; };
 
 async function analyseAll() {
@@ -209,12 +217,13 @@ async function analyseAll() {
 async function fetchChessCom() {
   $("#err").textContent = "";
   const username = $("#ccUser").value.trim();
-  if (!username) { $("#err").textContent = "Type your chess.com username first."; return; }
+  if (!username) { $("#err").textContent = "Type your username first."; return; }
   busy(true);
-  $("#progress").innerHTML = `<span class="spinner"></span> Fetching games from chess.com…`;
+  const source = $("#ccSource").value, site = source === "lichess" ? "Lichess" : "chess.com";
+  $("#progress").innerHTML = `<span class="spinner"></span> Fetching games from ${site}…`;
   try {
     const cls = $("#ccClass").value;
-    const res = await api("/api/chesscom", { username, count: +$("#ccCount").value, time_classes: cls ? [cls] : null });
+    const res = await api("/api/games", { source, username, count: +$("#ccCount").value, time_classes: cls ? [cls] : null });
     $("#user").value = res.username;                       // so each game knows which side you played
     if (res.games[0].player_rating) $("#rating").value = res.games[0].player_rating;  // coach pitches at your current rating
     await runGames(res.games);
@@ -290,7 +299,7 @@ function renderRows() {
     if (!a) return `<tr><td>${i + 1}</td><td>${name}</td><td colspan="4" class="muted">waiting…</td></tr>`;
     if (a.error) return `<tr><td>${i + 1}</td><td>${name}</td><td colspan="4" class="err">${esc(a.error)}</td></tr>`;
     const s = a.summary[a.player_color];
-    return `<tr data-i="${i}" class="${i === S.cur ? "sel" : ""}"><td>${i + 1}</td><td>${name}<div class="muted">${[g.time_class, h.date, h.opening].filter(Boolean).map(esc).join(" · ")}</div></td>
+    return `<tr data-i="${i}" class="${i === S.cur ? "sel" : ""}"><td>${i + 1}</td><td>${name}<div class="muted">${[g.source === "lichess" && g.time_class === "daily" ? "correspondence" : g.time_class, h.date, h.opening].filter(Boolean).map(esc).join(" · ")}</div></td>
       <td>${a.player_color}</td><td>${resultFor(a)}</td><td>${s.accuracy}%</td><td>${s.mistakes} / ${s.blunders}</td></tr>`;
   }).join("");
   document.querySelectorAll("#gameRows tr[data-i]").forEach(tr => tr.onclick = () => openGame(+tr.dataset.i));
@@ -304,7 +313,8 @@ function openGame(i) {
   const h = a.headers;
   $("#gameTitle").textContent = `${h.white || "White"} vs ${h.black || "Black"}`;
   $("#gameMeta").innerHTML = [h.opening, h.result, h.time_control && `TC ${h.time_control}`].filter(Boolean).map(esc).join(" · ")
-    + (h.link && h.link.startsWith("https://www.chess.com/") ? ` · <a href="${esc(h.link)}" target="_blank" rel="noopener">open on chess.com</a>` : "");
+    + (h.link && h.link.startsWith("https://www.chess.com/") ? ` · <a href="${esc(h.link)}" target="_blank" rel="noopener">open on chess.com</a>` : "")
+    + (h.link && h.link.startsWith("https://lichess.org/") ? ` · <a href="${esc(h.link)}" target="_blank" rel="noopener">open on Lichess</a>` : "");
   const st = side => { const s = a.summary[side]; return `<div class="stat"><div class="who">${side === a.player_color ? "You" : "Opponent"} · ${side}</div>
       <div class="big">${s.accuracy}%</div><div class="muted">${s.inaccuracies} inaccuracies · ${s.mistakes} mistakes · ${s.blunders} blunders</div></div>`; };
   $("#stats").innerHTML = st("white") + st("black") + gameClockLine(a);

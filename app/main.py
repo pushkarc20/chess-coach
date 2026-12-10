@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import chesscom, coach
+from . import chesscom, coach, lichess
 from .engine import MIN_DEPTH, Engine, analyse_game, game_headers, split_pgn
 from .patterns import aggregate
 
@@ -69,6 +69,7 @@ class AnalyzeIn(PgnIn):
 
 
 class ChessComIn(BaseModel):
+    source: str = "chesscom"  # "chesscom" | "lichess"
     username: str = Field(max_length=40)
     count: int = 20
     time_classes: list[str] | None = None
@@ -112,27 +113,35 @@ def split(body: PgnIn):
     return [{"index": i, "headers": game_headers(g), "pgn": str(g)} for i, g in enumerate(games)]
 
 
-@app.post("/api/chesscom")
-def chesscom_games(body: ChessComIn):
-    """Fetch recent games from chess.com; same game shape as /api/split, plus chess.com details."""
+@app.post("/api/games")
+@app.post("/api/chesscom")  # older name, kept working
+def fetch_games(body: ChessComIn):
+    """Fetch a player's recent games from chess.com or Lichess.
+    Returns the same game shape as /api/split, plus source details."""
     try:
-        res = chesscom.recent_games(body.username, body.count, body.time_classes, body.month)
-    except chesscom.ChessComError as e:
+        if body.source == "lichess":
+            res = lichess.recent_games(body.username, body.count, body.time_classes)
+        elif body.source == "chesscom":
+            res = chesscom.recent_games(body.username, body.count, body.time_classes, body.month)
+        else:
+            raise HTTPException(400, "Unknown source.")
+    except (chesscom.ChessComError, lichess.LichessError) as e:
         raise HTTPException(400, str(e))
     games = []
     for g in res["games"]:
         try:
             parsed = split_pgn(g["pgn"])[0]
         except ValueError:
-            continue  # skip the rare game chess.com stores without moves
+            continue  # skip the rare game stored without readable moves
         if not list(parsed.mainline_moves()):
             continue
+        rating = g.get("player_rating") or (g.get(g["player_color"]) or {}).get("rating")
         games.append({"index": len(games), "headers": game_headers(parsed), "pgn": g["pgn"],
                       "time_class": g["time_class"], "url": g["url"], "player_color": g["player_color"],
-                      "player_rating": g[g["player_color"]]["rating"]})
+                      "player_rating": rating, "source": body.source})
     if not games:
         raise HTTPException(400, "No standard chess games found for those filters.")
-    return {"username": res["username"], "months_read": res["months_read"], "games": games}
+    return {"username": res["username"], "source": body.source, "games": games}
 
 
 @app.post("/api/analyze")
