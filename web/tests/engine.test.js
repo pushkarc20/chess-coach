@@ -13,11 +13,11 @@ const key = JSON.parse(readFileSync(new URL("tests/golden/answer_key.json", root
 let stockfish = null;
 try { stockfish = createRequire(import.meta.url)("stockfish"); } catch { /* not installed */ }
 
+// Node API of the stockfish package: the line handler is passed in, commands go to processCommand().
 function nodeEngine() {
-  const sf = stockfish("lite-single");
   let cb = null;
-  sf.listener = line => cb?.(line);
-  return new Engine({ send: c => sf.postMessage(c), onLine: f => { cb = f; }, terminate: () => sf.terminate?.() });
+  const sf = stockfish("lite-single", line => { if (typeof line === "string") cb?.(line); });
+  return new Engine({ send: c => sf.processCommand(c), onLine: f => { cb = f; }, terminate: () => sf.terminate?.() });
 }
 
 test("browser analysis meets the shared answer key", { skip: !stockfish && "stockfish package not installed", timeout: 600000 }, async () => {
