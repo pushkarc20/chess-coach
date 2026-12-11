@@ -317,7 +317,7 @@ function busy(on) {
 }
 
 async function runGames(games) {
-  S.games = games; S.stop = false;
+  S.games = games; S.stop = false; S.sampleReport = null;
   S.analyses = []; S.reviews = {}; S.cur = -1;
   $("#games").style.display = "block"; $("#patterns").style.display = "none"; $("#viewer").style.display = "none";
   renderRows();
@@ -346,7 +346,8 @@ async function loadSamples() {
   $("#err").textContent = "";
   try {
     const data = await (await fetch("samples/samples.json")).json();
-    S.games = data.games; S.analyses = data.analyses; S.reviews = data.reviews || {}; S.cur = -1;
+    S.games = data.games; S.analyses = data.analyses; S.reviews = { ...(data.reviews || {}) }; S.cur = -1;
+    S.sampleReport = data.patterns_report || null;
     $("#user").value = "demo_player";
     $("#games").style.display = "block"; $("#patterns").style.display = "none";
     $("#progress").textContent = "Sample games, analysed ahead of time. Try your own above.";
@@ -543,7 +544,8 @@ function renderCoach() {
       `<li><button class="link" data-go="${g.ply}">move ${byPly[g.ply] ? esc(moveName(byPly[g.ply])) : g.ply}</button> — ${esc(g.note)}</li>`).join("")}</ul></div>` : "";
   $("#coach").innerHTML = `<h2>Coach review</h2><h3>${esc(r.headline)}</h3><p>${esc(r.story)}</p>${mom}${gifts}
     <div class="moment"><div class="t">What to practise</div><ul class="plain">${(r.practice || []).map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>
-    ${r._usage ? `<div class="muted">${esc(r._usage.model)} · ${r._usage.input_tokens + r._usage.output_tokens} tokens</div>` : ""}
+    ${r._sample ? `<div class="muted">Sample review, written by Claude (${esc(r._usage?.model || "")}) for a ~1050-rated player. Add your own key to get reviews of your games.</div>`
+      : r._usage ? `<div class="muted">${esc(r._usage.model)} · ${r._usage.input_tokens + r._usage.output_tokens} tokens</div>` : ""}
     ${r._demo ? keyPanel() + `<button id="redoBtn">Explain again</button>` : ""}`;
   if ($("#redoBtn")) $("#redoBtn").onclick = () => { delete S.reviews[S.cur]; getReview(); };
   wireKeyPanel();
@@ -564,7 +566,7 @@ $("#patternBtn").onclick = async () => {
   el.innerHTML = `<h2>Patterns across ${done.length} games</h2><span class="spinner"></span> Looking for patterns…`;
   try {
     const s = aggregate(done), key = coachKey();
-    const r = done.length < 2 ? null : key
+    const r = done.length < 2 ? null : S.sampleReport ? S.sampleReport : key
       ? await callClaude({ apiKey: key, model: coachModel(), schema: PATTERN_SCHEMA, prompt: buildPatternPrompt(s, +$("#rating").value || null), maxTokens: 5000 })
       : demoPatterns(s);
     const maxT = Math.max(1, ...s.error_types.map(e => e.count));
