@@ -249,7 +249,7 @@ let enginePromise = null;
 function getEngine() {
   if (!enginePromise) {
     $("#status").textContent = "Loading Stockfish (about 1.8 MB, once)…";
-    enginePromise = Engine.browser().init().then(e => { $("#status").textContent = `${e.name} (lite) running in your browser`; return e; })
+    enginePromise = Engine.browser().init().then(e => { $("#status").textContent = `${e.name} running in your browser`; return e; })
       .catch(err => { enginePromise = null; throw new Error("Couldn't start the chess engine in this browser."); });
   }
   return enginePromise;
@@ -675,6 +675,7 @@ document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
   go({ start: 0, prev: S.ply - 1, next: S.ply + 1, end: n }[k]);
 });
 openSharedGame();
+window.addEventListener("hashchange", () => { if (!document.querySelector("#stop").offsetParent) openSharedGame(); });  // a share link opened in an already-open tab
 document.addEventListener("keydown", e => {
   if (S.cur < 0 || ["TEXTAREA", "INPUT", "SELECT"].includes(e.target.tagName)) return;
   if (e.key === "ArrowLeft") go(S.ply - 1); if (e.key === "ArrowRight") go(S.ply + 1);
