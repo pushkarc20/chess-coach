@@ -1,0 +1,35 @@
+{
+  "about": "Expectations both versions must meet: the Python analysis (tests/test_answer_key.py) and the browser analysis (web/tests/engine.test.js). They state what any sound engine agrees on, not version-specific labels, because the two run different Stockfish builds (native 16/17 vs. browser lite 19).",
+  "games": [
+    {
+      "name": "Opera Game (Morphy, 1858)",
+      "file": "sample_games/samples.pgn", "index": 0, "username": "demo_player",
+      "player_color": "white",
+      "summary": {"white": {"blunders": 0}},
+      "moves": [
+        {"ply": 30, "san": "Nxd7", "eval_after": "M2", "label_in": ["blunder", "best"],
+         "if_label": {"blunder": {"tags_include": ["allowed_mate"], "tags_exclude": ["missed_material_win"]}}}
+      ]
+    },
+    {
+      "name": "Blackburne Shilling trap (with clocks)",
+      "file": "sample_games/samples.pgn", "index": 1, "username": "demo_player",
+      "player_color": "white",
+      "moves": [
+        {"ply": 7, "san": "Nxe5", "label_in": ["inaccuracy", "mistake", "blunder"]},
+        {"ply": 9, "san": "Nxf7", "label_in": ["blunder"], "time_spent": 35,
+         "fact_contains": {"opponent_reply_attacks": "rook on h1"}},
+        {"ply": 13, "san": "Be2", "label_in": ["blunder"], "tags_include": ["allowed_mate"]}
+      ]
+    },
+    {
+      "name": "Scholar's Mate",
+      "file": "sample_games/samples.pgn", "index": 2, "username": "demo_player",
+      "player_color": "white",
+      "moves": [
+        {"ply": 6, "san": "Nf6", "label_in": ["blunder"], "refutation": ["Qxf7#"], "tags_include": ["allowed_mate"]},
+        {"ply": 7, "san": "Qxf7#", "eval_after": "#"}
+      ]
+    }
+  ]
+}

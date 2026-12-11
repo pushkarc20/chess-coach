@@ -3,7 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Chess Coach</title>
+<title>Chess Coach: see why you lost, not just where</title>
+<meta name="description" content="Free chess game review for improving players. Stockfish analyses your chess.com or Lichess games in your browser; Claude explains your mistakes at your rating.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pushkarc20.github.io/chess-coach/">
+<meta property="og:title" content="Chess Coach: see why you lost, not just where">
+<meta property="og:description" content="Stockfish finds your mistakes; Claude explains them at your rating. Free, runs in your browser, works with chess.com and Lichess.">
+<meta property="og:image" content="https://pushkarc20.github.io/chess-coach/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Chess Coach: see why you lost, not just where">
+<meta name="twitter:description" content="Stockfish finds your mistakes; Claude explains them at your rating. Free, in your browser.">
+<meta name="twitter:image" content="https://pushkarc20.github.io/chess-coach/og.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #f6f4ef; --panel: #ffffff; --ink: #191919; --ink-2: #666666; --line: #e7e7e7; --axis: #c2c2c2;
@@ -100,37 +112,77 @@
   .bars .bar { display: grid; grid-template-columns: 230px 1fr 40px; gap: 8px; align-items: center; font-size: 13px; margin: 4px 0; }
   .bars .track { height: 10px; background: var(--line); border-radius: 4px; overflow: hidden; }
   .bars .fill { height: 100%; background: var(--blunder); border-radius: 0 4px 4px 0; }
+  header { justify-content: space-between; }
+  header nav { display: flex; gap: 14px; font-size: 13px; }
+  header nav a { color: var(--ink-2); }
+  .hero { display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; align-items: center; margin-bottom: 16px; }
+  @media (max-width: 800px) { .hero { grid-template-columns: 1fr; } }
+  .hero h2 { font-size: 26px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -.01em; }
+  .hero p { margin: 0 0 14px; color: var(--ink-2); }
+  .hero ol { margin: 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; }
+  .keybox { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; background: var(--bg); }
+  .keybox input[type=password] { width: min(100%, 360px); }
+  .note { font-size: 12px; color: var(--ink-2); margin-top: 6px; }
+  .tools { display: flex; gap: 8px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; font-size: 14px; display: none; z-index: 10; }
+  #print { display: none; }
+  @media (max-width: 600px) { main { padding: 12px; } .bars .bar { grid-template-columns: 1fr 80px 40px; } .stats { grid-template-columns: 1fr; } header { padding: 12px; } }
+  @media print {
+    body { background: #fff; color: #111; font-size: 12px; }
+    header, main, .toast { display: none !important; }
+    #print { display: block; padding: 0 4mm; }
+    #print h1 { font-size: 20px; margin: 0 0 2px; } #print h2 { font-size: 15px; margin: 14px 0 6px; }
+    #print .pm { display: grid; grid-template-columns: 52mm 1fr; gap: 6mm; break-inside: avoid; border-top: 1px solid #ddd; padding: 4mm 0; }
+    #print .board { width: 52mm; height: 52mm; } #print .boardwrap { width: 52mm; box-shadow: none; }
+    #print .coord { display: none; }
+    #print .sq.l { background: #ece3d1 !important; } #print .sq.d { background: #a7896a !important; }
+    #print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #print .graph svg { height: 30mm; }
+    #print .foot { margin-top: 8mm; font-size: 10px; color: #666; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>♞ Chess Coach</h1>
-  <span class="status" id="status">connecting…</span>
+  <div style="display:flex;gap:14px;align-items:baseline;flex-wrap:wrap"><h1>♞ Chess Coach</h1><span class="status" id="status">Stockfish loads when you start an analysis</span></div>
+  <nav><a href="#privacy" id="privacyLink">Privacy</a><a href="https://github.com/pushkarc20/chess-coach" target="_blank" rel="noopener">GitHub</a></nav>
 </header>
 <main>
+  <section class="card hero" id="hero">
+    <div>
+      <h2>See why you lost, not just where.</h2>
+      <p>Free game review for improving players. Stockfish finds your mistakes, right here in your browser. Claude explains them at your rating, with one habit to practise.</p>
+      <div class="row"><button class="primary" id="heroSample">See a sample review (instant)</button><button id="heroOwn">Analyse my games</button></div>
+    </div>
+    <ol>
+      <li>Pick chess.com or Lichess and type your username.</li>
+      <li>Your games are analysed on your device. Nothing is uploaded.</li>
+      <li>Optional: add your own Anthropic API key for written coaching.</li>
+    </ol>
+  </section>
   <section class="card" id="input">
     <h2>Get your games</h2>
     <div class="row">
       <label class="f">From<select id="ccSource"><option value="chesscom" selected>Chess.com</option><option value="lichess">Lichess</option></select></label>
       <label class="f">Username<input id="ccUser" placeholder="e.g. your_username" autocomplete="off"></label>
-      <label class="f">How many<select id="ccCount"><option>5</option><option selected>10</option><option>20</option><option>30</option></select></label>
+      <label class="f">How many<select id="ccCount"><option selected>5</option><option>10</option><option>20</option><option>30</option></select></label>
       <label class="f">Time control<select id="ccClass"><option value="" selected>All time controls</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="classical" id="optClassical" hidden>Classical</option><option value="daily" id="optDaily">Daily</option></select></label>
       <button class="primary" id="ccGo" style="align-self:flex-end">Fetch &amp; analyse</button>
     </div>
-    <div class="muted" style="margin:6px 0 16px">Most recent games first · uses the site's public data, no login needed · each game takes up to a minute to analyse</div>
+    <div class="muted" style="margin:6px 0 16px">Most recent games first · uses the site's public data, no login needed · each game takes about 1–3 minutes in your browser</div>
     <h2>…or paste games (PGN)</h2>
     <textarea id="pgn" placeholder="Paste PGN here — from chess.com: open a game → Share → PGN. You can paste many games at once."></textarea>
     <div class="row" style="margin-top:10px">
       <label class="f">Your username (to know which side you played)<input id="user" placeholder="e.g. your_chesscom_name"></label>
       <label class="f">Your rating<input id="rating" type="number" value="1050" min="100" max="3000" style="width:90px"></label>
-      <label class="f">Engine depth<select id="depth"><option value="14">14 · fast</option><option value="16" selected>16 · normal</option><option value="20">20 · deep</option></select></label>
+      <label class="f">Engine depth<select id="depth"><option value="14" selected>14 · fast</option><option value="16">16 · thorough</option><option value="18">18 · deep (slow)</option></select></label>
       <label class="f">If no username matches, I played<select id="color"><option value="white">White</option><option value="black">Black</option></select></label>
     </div>
     <div class="row" style="margin-top:12px">
       <button class="primary" id="go">Analyse</button>
       <input type="file" id="file" accept=".pgn,.txt" style="display:none">
       <button id="upload">Upload .pgn file</button>
-      <button class="link" id="sample">Try sample games</button>
+      <button class="link" id="sample">Try sample games (instant)</button>
       <button id="stop" style="display:none">Stop</button>
       <span id="progress" class="muted"></span>
     </div>
@@ -157,7 +209,8 @@
     </div>
     <div style="display:flex;flex-direction:column;gap:16px">
       <div class="card">
-        <div class="row" style="justify-content:space-between"><h2 style="margin:0" id="gameTitle"></h2><span class="muted" id="gameMeta"></span></div>
+        <div class="row" style="justify-content:space-between"><h2 style="margin:0" id="gameTitle"></h2><div class="tools"><button id="shareBtn" title="Copy a link that opens this game's analysis">Share link</button><button id="pdfBtn" title="Save this analysis as a PDF">Export PDF</button></div></div>
+        <div class="muted" id="gameMeta" style="margin-top:4px"></div>
         <div class="stats" id="stats"></div>
         <div class="graph" id="graph"></div>
         <div class="muted" style="margin:4px 0 10px">White's winning chances over the game · click to jump · dots mark mistakes</div>
@@ -166,33 +219,55 @@
       <div class="card coach" id="coach"></div>
     </div>
   </section>
-</main>
 
-<script>
+  <section class="card" id="privacy" style="margin-top:16px">
+    <h2>Privacy and how it works</h2>
+    <p class="muted" style="margin:0">Games are fetched from chess.com or Lichess's public data and analysed by Stockfish running in this page, on your device; nothing is uploaded to us, and there is no account or tracking. If you add an Anthropic API key, it stays in this browser and is sent only to Anthropic with the engine's facts about the game you ask about. You can remove it at any time. Share links contain the game's moves, not your key. Open source: <a href="https://github.com/pushkarc20/chess-coach" target="_blank" rel="noopener">github.com/pushkarc20/chess-coach</a>.</p>
+  </section>
+</main>
+<div id="print"></div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { Engine } from "./js/engine.js";
+import { splitPgn, analyseGame, gameHeaders } from "./js/analysis.js";
+import { aggregate } from "./js/patterns.js";
+import { chesscomGames, lichessGames } from "./js/sources.js";
+import { MODELS, GAME_SCHEMA, PATTERN_SCHEMA, buildGamePrompt, buildPatternPrompt, callClaude, demoReview, demoPatterns } from "./js/coach.js";
+
 const $ = s => document.querySelector(s);
-// Piece images: Cburnett set (Colin M.L. Burnett), used under the BSD license — see static/pieces/LICENSE.md
-const pieceImg = p => `/static/pieces/${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}.svg`;
+// Piece images: Cburnett set (Colin M.L. Burnett), used under the BSD license — see pieces/LICENSE.md
+const pieceImg = p => `pieces/${p === p.toUpperCase() ? "w" : "b"}${p.toUpperCase()}.svg`;
 const SYM = { inaccuracy: "?!", mistake: "?", blunder: "??" };
 const FLAG = ["inaccuracy", "mistake", "blunder"];
 const S = { games: [], analyses: [], cur: -1, ply: 0, flip: false, reviews: {} };
-
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.detail || `Request failed (${r.status})`);
-  return j;
-}
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const toast = msg => { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = "none", 2500); };
 
-api("/api/status").then(s => {
-  $("#status").innerHTML = `${esc(s.engine)} · coach: ${s.coach ? `<span class="badge">Claude (${esc(s.model)})</span>`
-    : `<span class="badge" title="Set ANTHROPIC_API_KEY on the server for real explanations">demo mode – no API key</span>`}`;
-}).catch(() => $("#status").textContent = "server not reachable");
+// ---------- the engine: Stockfish in a Web Worker, loaded on first use (about 1.8 MB) ----------
+let enginePromise = null;
+function getEngine() {
+  if (!enginePromise) {
+    $("#status").textContent = "Loading Stockfish (about 1.8 MB, once)…";
+    enginePromise = Engine.browser().init().then(e => { $("#status").textContent = `${e.name} (lite) running in your browser`; return e; })
+      .catch(err => { enginePromise = null; throw new Error("Couldn't start the chess engine in this browser."); });
+  }
+  return enginePromise;
+}
+
+// ---------- the visitor's own API key (optional) ----------
+const store = { get: k => { try { return localStorage.getItem(k) ?? sessionStorage.getItem(k); } catch { return null; } },
+  set: (k, v, remember) => { try { (remember ? localStorage : sessionStorage).setItem(k, v); (remember ? sessionStorage : localStorage).removeItem(k); } catch {} },
+  del: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch {} } };
+const coachKey = () => store.get("cc_key");
+const coachModel = () => store.get("cc_model") || "claude-sonnet-5-5";
 
 // ---------- input ----------
 $("#upload").onclick = () => $("#file").click();
 $("#file").onchange = async e => { const f = e.target.files[0]; if (f) $("#pgn").value = await f.text(); };
-$("#sample").onclick = async () => { $("#pgn").value = await (await fetch("/samples.pgn")).text(); $("#user").value = "demo_player"; };
+$("#sample").onclick = loadSamples;
+$("#heroSample").onclick = loadSamples;
+$("#heroOwn").onclick = () => { $("#input").scrollIntoView({ behavior: "smooth" }); $("#ccUser").focus(); };
 $("#go").onclick = analyseAll;
 $("#ccGo").onclick = fetchChessCom;
 // Lichess has a Classical category and calls daily games "Correspondence"; chess.com has neither name.
@@ -204,12 +279,14 @@ $("#ccSource").onchange = () => {
 };
 $("#stop").onclick = () => { S.stop = true; $("#stop").disabled = true; };
 
+const asGame = (parsed, extra = {}) => ({ headers: gameHeaders(parsed.headers), pgn: parsed.pgn, parsed, ...extra });
+
 async function analyseAll() {
   $("#err").textContent = "";
   const pgn = $("#pgn").value.trim();
   if (!pgn) { $("#err").textContent = "Paste a PGN first."; return; }
   busy(true);
-  try { await runGames(await api("/api/split", { pgn })); }
+  try { await runGames(splitPgn(pgn).map(g => asGame(g))); }
   catch (e) { $("#err").textContent = e.message; $("#progress").textContent = ""; }
   busy(false);
 }
@@ -222,66 +299,60 @@ async function fetchChessCom() {
   const source = $("#ccSource").value, site = source === "lichess" ? "Lichess" : "chess.com";
   $("#progress").innerHTML = `<span class="spinner"></span> Fetching games from ${site}…`;
   try {
-    const cls = $("#ccClass").value;
-    const res = await api("/api/games", { source, username, count: +$("#ccCount").value, time_classes: cls ? [cls] : null });
-    $("#user").value = res.username;                       // so each game knows which side you played
-    if (res.games[0].player_rating) $("#rating").value = res.games[0].player_rating;  // coach pitches at your current rating
-    await runGames(res.games);
+    const cls = $("#ccClass").value, opts = { count: +$("#ccCount").value, timeClasses: cls ? [cls] : null };
+    const found = source === "lichess" ? await lichessGames(username, opts) : await chesscomGames(username, opts);
+    const games = [];
+    for (const g of found) { try { const [p] = splitPgn(g.pgn); if (p.moves.length) games.push(asGame(p, g)); } catch { /* skip unreadable */ } }
+    if (!games.length) throw new Error("No standard chess games found for those filters.");
+    $("#user").value = username;                                         // so each game knows which side you played
+    if (games[0].player_rating) $("#rating").value = games[0].player_rating;  // coach pitches at your current rating
+    await runGames(games);
   } catch (e) { $("#err").textContent = e.message; $("#progress").textContent = ""; }
   busy(false);
 }
 
 function busy(on) {
-  ["#go", "#ccGo"].forEach(id => $(id).disabled = on);
+  ["#go", "#ccGo", "#sample", "#heroSample"].forEach(id => $(id).disabled = on);
   $("#stop").style.display = on ? "" : "none"; $("#stop").disabled = false;
 }
 
 async function runGames(games) {
-  {
-    S.games = games; S.stop = false;
-    S.analyses = []; S.reviews = {}; S.cur = -1;
-    $("#games").style.display = "block"; $("#patterns").style.display = "none"; $("#viewer").style.display = "none";
+  S.games = games; S.stop = false;
+  S.analyses = []; S.reviews = {}; S.cur = -1;
+  $("#games").style.display = "block"; $("#patterns").style.display = "none"; $("#viewer").style.display = "none";
+  renderRows();
+  const engine = await getEngine();
+  for (let i = 0; i < S.games.length; i++) {
+    if (S.stop) { S.games = S.games.slice(0, i); renderRows(); break; }
+    const label = `Analysing game ${i + 1} of ${S.games.length}`, t0 = Date.now();
+    $("#progress").innerHTML = `<span class="spinner"></span> ${label}…`;
+    try {
+      S.analyses[i] = await analyseGame(engine, S.games[i].parsed, { depth: +$("#depth").value,
+        username: $("#user").value.trim() || null, color: $("#color").value,
+        progress: (stage, done, total) => {
+          const what = stage === "positions" ? `position ${done} of ${total}` : `double-checking possible mistakes (${done})`;
+          $("#progress").innerHTML = `<span class="spinner"></span> ${label} — ${what} · ${Math.round((Date.now() - t0) / 1000)}s`;
+        } });
+    } catch (e) { S.analyses[i] = { error: e.message }; }
     renderRows();
-    for (let i = 0; i < S.games.length; i++) {
-      if (S.stop) { S.games = S.games.slice(0, i); renderRows(); break; }
-      const label = `Analysing game ${i + 1} of ${S.games.length}`;
-      $("#progress").innerHTML = `<span class="spinner"></span> ${label}…`;
-      try {
-        S.analyses[i] = await analyseStream({ pgn: S.games[i].pgn, depth: +$("#depth").value,
-          username: $("#user").value.trim() || null, color: $("#color").value }, (p, secs) => {
-            const what = p.stage === "positions" ? `position ${p.done} of ${p.total}` : `double-checking possible mistakes (${p.done})`;
-            $("#progress").innerHTML = `<span class="spinner"></span> ${label} — ${what} · ${secs}s`;
-          });
-      } catch (e) { S.analyses[i] = { error: e.message }; }
-      renderRows();
-      if (i === 0 && !S.analyses[0].error) openGame(0);
-    }
-    $("#progress").textContent = `${S.stop ? "Stopped" : "Done"} — ${S.games.length} game${S.games.length !== 1 ? "s" : ""} analysed.`;
-    $("#patternBtn").disabled = S.analyses.filter(a => a && !a.error).length < 2;
+    if (i === 0 && !S.analyses[0].error) openGame(0);
   }
+  $("#progress").textContent = `${S.stop ? "Stopped" : "Done"} — ${S.games.length} game${S.games.length !== 1 ? "s" : ""} analysed.`;
+  $("#patternBtn").disabled = S.analyses.filter(a => a && !a.error).length < 2;
 }
 
-// Streams progress lines from the server; resolves with the finished analysis.
-async function analyseStream(body, onProgress) {
-  const t0 = Date.now();
-  const r = await fetch("/api/analyze_stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || `Request failed (${r.status})`); }
-  const reader = r.body.getReader(), dec = new TextDecoder(); let buf = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let nl;
-    while ((nl = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
-      if (!line.trim()) continue;
-      const msg = JSON.parse(line);
-      if (msg.type === "progress") onProgress(msg, Math.round((Date.now() - t0) / 1000));
-      else if (msg.type === "result") return msg.analysis;
-      else if (msg.type === "error") throw new Error(msg.detail);
-    }
-  }
-  throw new Error("The analysis stopped unexpectedly — check the server terminal.");
+// ---------- instant samples: analysed ahead of time, shown without waiting ----------
+async function loadSamples() {
+  $("#err").textContent = "";
+  try {
+    const data = await (await fetch("samples/samples.json")).json();
+    S.games = data.games; S.analyses = data.analyses; S.reviews = data.reviews || {}; S.cur = -1;
+    $("#user").value = "demo_player";
+    $("#games").style.display = "block"; $("#patterns").style.display = "none";
+    $("#progress").textContent = "Sample games, analysed ahead of time. Try your own above.";
+    $("#patternBtn").disabled = false;
+    renderRows(); openGame(data.open ?? 0);
+  } catch { $("#err").textContent = "Couldn't load the sample games."; }
 }
 
 function resultFor(a) {
@@ -346,33 +417,35 @@ function go(ply) {
   const cx = document.querySelector("#graph .cursor"); if (cx) { const x = gx(S.ply, a.moves.length); cx.setAttribute("x1", x); cx.setAttribute("x2", x); }
 }
 
-const sqXY = (sq) => { const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1; return S.flip ? [7 - f, r] : [f, 7 - r]; };
+const sqXY = (sq, flip) => { const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1; return flip ? [7 - f, r] : [f, 7 - r]; };
 
-function renderBoard() {
-  const a = S.analyses[S.cur], rows = fenAt(a, S.ply).split(" ")[0].split("/");
+function squaresHTML(fen, flip, hl = []) {
   const grid = Array.from({ length: 8 }, () => Array(8).fill(null));
-  rows.forEach((row, ri) => { let fi = 0; for (const ch of row) { if (/\d/.test(ch)) fi += +ch; else { grid[7 - ri][fi] = ch; fi++; } } });
-  const last = S.ply > 0 ? a.moves[S.ply - 1].uci : null;
-  const hl = last ? [last.slice(0, 2), last.slice(2, 4)] : [];
+  fen.split(" ")[0].split("/").forEach((row, ri) => { let fi = 0; for (const ch of row) { if (/\d/.test(ch)) fi += +ch; else { grid[7 - ri][fi] = ch; fi++; } } });
   let html = "";
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-    const f = S.flip ? 7 - x : x, r = S.flip ? y : 7 - y, name = String.fromCharCode(97 + f) + (r + 1), p = grid[r][f];
-    const dark = (f + r) % 2 === 0;
-    html += `<div class="sq ${dark ? "d" : "l"} ${hl.includes(name) ? "hl" : ""}">`
+    const f = flip ? 7 - x : x, r = flip ? y : 7 - y, name = String.fromCharCode(97 + f) + (r + 1), p = grid[r][f];
+    html += `<div class="sq ${(f + r) % 2 === 0 ? "d" : "l"} ${hl.includes(name) ? "hl" : ""}">`
       + (y === 7 ? `<span class="coord f">${String.fromCharCode(97 + f)}</span>` : "")
       + (x === 0 ? `<span class="coord r">${r + 1}</span>` : "")
       + (p ? `<img class="pc" src="${pieceImg(p)}" alt="${p}">` : "") + `</div>`;
   }
-  $("#board").innerHTML = html;
-  // arrows: what was played next (if it was a mistake) in red, engine's best in green
-  const next = a.moves[S.ply];
-  let svg = `<defs>${["g", "r"].map(k => `<marker id="ah${k}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${k === "g" ? "#15a34a" : "#dc3c3d"}"/></marker>`).join("")}</defs>`;
-  const arrow = (uci, color, id) => { const [x1, y1] = sqXY(uci.slice(0, 2)), [x2, y2] = sqXY(uci.slice(2, 4));
+  return html;
+}
+// arrows: what was played (if it was a mistake) in red, engine's best in green
+function arrowsSVG(next, flip, idp = "") {
+  let svg = `<defs>${["g", "r"].map(k => `<marker id="ah${idp}${k}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${k === "g" ? "#15a34a" : "#dc3c3d"}"/></marker>`).join("")}</defs>`;
+  const arrow = (uci, color, id) => { const [x1, y1] = sqXY(uci.slice(0, 2), flip), [x2, y2] = sqXY(uci.slice(2, 4), flip);
     const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), k = (len - .35) / len;
-    return `<line x1="${x1 + .5}" y1="${y1 + .5}" x2="${x1 + .5 + dx * k}" y2="${y1 + .5 + dy * k}" stroke="${color}" stroke-width=".16" stroke-linecap="round" opacity=".85" marker-end="url(#ah${id})"/>`; };
+    return `<line x1="${x1 + .5}" y1="${y1 + .5}" x2="${x1 + .5 + dx * k}" y2="${y1 + .5 + dy * k}" stroke="${color}" stroke-width=".16" stroke-linecap="round" opacity=".85" marker-end="url(#ah${idp}${id})"/>`; };
   if (next && FLAG.includes(next.label)) svg += arrow(next.uci, "#dc3c3d", "r");
   if (next && next.best_uci && next.label !== "best") svg += arrow(next.best_uci, "#15a34a", "g");
-  $("#arrows").innerHTML = svg;
+  return svg;
+}
+function renderBoard() {
+  const a = S.analyses[S.cur], last = S.ply > 0 ? a.moves[S.ply - 1].uci : null;
+  $("#board").innerHTML = squaresHTML(fenAt(a, S.ply), S.flip, last ? [last.slice(0, 2), last.slice(2, 4)] : []);
+  $("#arrows").innerHTML = arrowsSVG(a.moves[S.ply], S.flip);
 }
 
 function moveName(m) { return `${m.move_number}${m.color === "white" ? "." : "…"} ${m.san}`; }
@@ -383,7 +456,7 @@ function renderNow() {
   if (m) {
     html += `<div class="now"><span class="mv">${esc(moveName(m))}</span><span class="tag ${m.label}">${m.label}</span>
       <span class="muted">eval ${esc(m.eval_after)}${m.clock != null ? ` · ${fmtClock(m.clock)} left` : ""}${m.time_spent != null ? ` · thought ${m.time_spent}s` : ""}</span></div>`;
-    if (FLAG.includes(m.label)) html += `<div class="muted">Better was <b>${esc(m.best_san)}</b>. <button class="link" onclick="go(${S.ply - 1})">See it on the board</button></div>`;
+    if (FLAG.includes(m.label)) html += `<div class="muted">Better was <b>${esc(m.best_san)}</b>. <button class="link" data-go="${S.ply - 1}">See it on the board</button></div>`;
   } else html += `<div class="muted">Starting position</div>`;
   if (next && FLAG.includes(next.label))
     html += `<div style="margin-top:6px">Next, <b>${esc(moveName(next))}</b> was a <span class="tag ${next.label}">${next.label}</span> —
@@ -436,25 +509,50 @@ function renderGraph() {
 }
 
 // ---------- coach ----------
+function keyPanel() {
+  const k = coachKey();
+  if (k) return `<div class="note">Using your Anthropic key (${esc(k.slice(0, 10))}…) with ${esc(MODELS[coachModel()] || coachModel())}. <button class="link" id="keyForget">Remove key</button></div>`;
+  return `<div class="keybox"><b style="font-size:14px">Optional: add your Anthropic API key for written coaching</b>
+    <div class="row" style="margin-top:6px"><input type="password" id="keyIn" placeholder="sk-ant-..." autocomplete="off">
+      <select id="modelIn">${Object.entries(MODELS).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>
+      <button id="keySave">Use key</button></div>
+    <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="keyRemember"> Remember on this device</label>
+    <div class="note">Your key stays in this browser and is sent only to Anthropic. Each review costs a fraction of a cent on your own account (about 1,000 tokens). Get a key at console.anthropic.com. Without a key you get a simple engine-based summary.</div></div>`;
+}
+function wireKeyPanel() {
+  $("#keySave") && ($("#keySave").onclick = () => {
+    const k = $("#keyIn").value.trim();
+    if (!/^sk-ant-/.test(k)) { toast("That doesn't look like an Anthropic key (it starts with sk-ant-)."); return; }
+    store.set("cc_key", k, $("#keyRemember").checked); store.set("cc_model", $("#modelIn").value, $("#keyRemember").checked);
+    toast("Key saved in this browser."); renderCoach();
+  });
+  $("#keyForget") && ($("#keyForget").onclick = () => { store.del("cc_key"); store.del("cc_model"); toast("Key removed."); renderCoach(); });
+}
 function renderCoach() {
   const r = S.reviews[S.cur];
-  if (!r) { $("#coach").innerHTML = `<h2>Coach review</h2><p class="muted">Get plain-language explanations of your key moments, pitched at your rating.</p>
-      <button class="primary" id="reviewBtn">Explain my mistakes</button>`; $("#reviewBtn").onclick = getReview; return; }
+  if (!r) { $("#coach").innerHTML = `<h2>Coach review</h2><p class="muted">Plain-language explanations of your key moments, pitched at your rating.</p>${keyPanel()}
+      <button class="primary" id="reviewBtn">Explain my mistakes</button>`; $("#reviewBtn").onclick = getReview; wireKeyPanel(); return; }
   if (r.loading) { $("#coach").innerHTML = `<h2>Coach review</h2><span class="spinner"></span> Your coach is looking at the game…`; return; }
-  if (r.error) { $("#coach").innerHTML = `<h2>Coach review</h2><div class="err">${esc(r.error)}</div>`; return; }
+  if (r.error) { $("#coach").innerHTML = `<h2>Coach review</h2><div class="err">${esc(r.error)}</div>${keyPanel()}<button id="retryBtn">Try again</button>`;
+    $("#retryBtn").onclick = () => { delete S.reviews[S.cur]; renderCoach(); }; wireKeyPanel(); return; }
   const a = S.analyses[S.cur], byPly = Object.fromEntries(a.moves.map(m => [m.ply, m]));
   const mom = (r.moments || []).map(x => { const m = byPly[x.ply]; return `<div class="moment">
-      <div class="t">${m ? `<button class="link" onclick="go(${x.ply - 1})">${esc(moveName(m))}</button><span class="tag ${m.label}">${m.label}</span>` : ""}${esc(x.title)}</div>
+      <div class="t">${m ? `<button class="link" data-go="${x.ply - 1}">${esc(moveName(m))}</button><span class="tag ${m.label}">${m.label}</span>` : ""}${esc(x.title)}</div>
       <p>${esc(x.what_happened)}</p><p>${esc(x.better)}</p><p class="habit"><b>Habit:</b> ${esc(x.habit)}</p></div>`; }).join("");
   const gifts = (r.opponent_gifts || []).length ? `<div class="moment"><div class="t">Chances you could have taken</div><ul class="plain">${r.opponent_gifts.map(g =>
-      `<li><button class="link" onclick="go(${g.ply})">move ${byPly[g.ply] ? esc(moveName(byPly[g.ply])) : g.ply}</button> — ${esc(g.note)}</li>`).join("")}</ul></div>` : "";
+      `<li><button class="link" data-go="${g.ply}">move ${byPly[g.ply] ? esc(moveName(byPly[g.ply])) : g.ply}</button> — ${esc(g.note)}</li>`).join("")}</ul></div>` : "";
   $("#coach").innerHTML = `<h2>Coach review</h2><h3>${esc(r.headline)}</h3><p>${esc(r.story)}</p>${mom}${gifts}
     <div class="moment"><div class="t">What to practise</div><ul class="plain">${(r.practice || []).map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>
-    ${r._usage ? `<div class="muted">${r._usage.model} · ${r._usage.input_tokens + r._usage.output_tokens} tokens</div>` : ""}`;
+    ${r._usage ? `<div class="muted">${esc(r._usage.model)} · ${r._usage.input_tokens + r._usage.output_tokens} tokens</div>` : ""}
+    ${r._demo ? keyPanel() + `<button id="redoBtn">Explain again</button>` : ""}`;
+  if ($("#redoBtn")) $("#redoBtn").onclick = () => { delete S.reviews[S.cur]; getReview(); };
+  wireKeyPanel();
 }
 async function getReview() {
-  const i = S.cur; S.reviews[i] = { loading: true }; renderCoach();
-  try { S.reviews[i] = await api("/api/review", { analysis: S.analyses[i], rating: +$("#rating").value || null }); }
+  const i = S.cur, a = S.analyses[i], key = coachKey();
+  if (!key) { S.reviews[i] = demoReview(a); renderCoach(); return; }
+  S.reviews[i] = { loading: true }; renderCoach();
+  try { S.reviews[i] = await callClaude({ apiKey: key, model: coachModel(), schema: GAME_SCHEMA, prompt: buildGamePrompt(a, +$("#rating").value || null) }); }
   catch (e) { S.reviews[i] = { error: e.message }; }
   if (S.cur === i) renderCoach();
 }
@@ -465,7 +563,10 @@ $("#patternBtn").onclick = async () => {
   const el = $("#patterns"); el.style.display = "block";
   el.innerHTML = `<h2>Patterns across ${done.length} games</h2><span class="spinner"></span> Looking for patterns…`;
   try {
-    const { stats: s, report: r } = await api("/api/patterns", { analyses: done, rating: +$("#rating").value || null });
+    const s = aggregate(done), key = coachKey();
+    const r = done.length < 2 ? null : key
+      ? await callClaude({ apiKey: key, model: coachModel(), schema: PATTERN_SCHEMA, prompt: buildPatternPrompt(s, +$("#rating").value || null), maxTokens: 5000 })
+      : demoPatterns(s);
     const maxT = Math.max(1, ...s.error_types.map(e => e.count));
     const phase = Object.entries(s.errors_by_phase).map(([p, v]) => `${p}: ${v.errors} errors in ${v.moves} moves`).join(" · ");
     el.innerHTML = `<h2>Patterns across ${s.games} games</h2>
@@ -498,12 +599,82 @@ function clockSection(c) {
       ${c.lost_on_time ? ` You lost <b>${c.lost_on_time}</b> game${c.lost_on_time > 1 ? "s" : ""} on time.` : ""}</p></div>`;
 }
 
+// ---------- share link: the game's moves, compressed into the link (no server, no key) ----------
+const b64url = buf => { let bin = ""; new Uint8Array(buf).forEach(b => bin += String.fromCharCode(b)); return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const unb64url = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function packShare(obj) {
+  const stream = new Blob([JSON.stringify(obj)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  return b64url(await new Response(stream).arrayBuffer());
+}
+async function unpackShare(code) {
+  const stream = new Blob([unb64url(code)]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return JSON.parse(await new Response(stream).text());
+}
+async function shareUrl() {
+  const g = S.games[S.cur], a = S.analyses[S.cur];
+  const code = await packShare({ v: 1, pgn: g.pgn, me: a.player_color, r: +$("#rating").value || null, ply: S.ply });
+  return `${location.origin}${location.pathname}#g=${code}`;
+}
+$("#shareBtn").onclick = async () => {
+  const url = await shareUrl();
+  history.replaceState(null, "", url);
+  try { await navigator.clipboard.writeText(url); toast("Link copied. It opens this game, analysed in the viewer's own browser."); }
+  catch { toast("The share link is in your address bar. Copy it from there."); }
+};
+async function openSharedGame() {
+  const m = location.hash.match(/^#g=([A-Za-z0-9_-]+)$/);
+  if (!m) return false;
+  try {
+    const d = await unpackShare(m[1]);
+    const [p] = splitPgn(d.pgn);
+    $("#color").value = d.me === "black" ? "black" : "white"; $("#user").value = "";
+    if (d.r) $("#rating").value = d.r;
+    $("#hero").style.display = "none";
+    busy(true);
+    $("#progress").innerHTML = `<span class="spinner"></span> Opening a shared game…`;
+    await runGames([asGame(p)]);
+    busy(false);
+    if (S.analyses[0] && !S.analyses[0].error && d.ply) go(d.ply);
+  } catch { busy(false); $("#err").textContent = "That share link looks damaged or incomplete."; }
+  return true;
+}
+
+// ---------- PDF export: a print layout with a board for each key moment ----------
+async function buildPrint() {
+  const a = S.analyses[S.cur], h = a.headers, r = S.reviews[S.cur], review = r && !r.loading && !r.error && !r._demo ? r : null;  // demo text isn't worth printing
+  const byPly = Object.fromEntries((review?.moments || []).map(x => [x.ply, x]));
+  const flip = a.player_color === "black", side = s => a.summary[s];
+  const moments = a.key_moments.map((ply, i) => {
+    const m = a.moves[ply - 1], f = m.facts || {}, c = byPly[ply];
+    return `<div class="pm"><div class="boardwrap"><div class="board">${squaresHTML(m.fen_before, flip)}</div><svg class="arrows" viewBox="0 0 8 8">${arrowsSVG(m, flip, "p" + i)}</svg></div>
+      <div><b>${esc(moveName(m))}</b> <span class="tag ${m.label}">${m.label}</span> <span class="muted">eval ${esc(f.eval_before || "")} → ${esc(f.eval_after || m.eval_after)}</span>
+      ${c ? `<p><b>${esc(c.title)}.</b> ${esc(c.what_happened)}</p><p>${esc(c.better)}</p><p><i>Habit:</i> ${esc(c.habit)}</p>`
+          : `<p>Better was <b>${esc(m.best_san)}</b>${(f.best_line || []).length ? ` (${esc(f.best_line.slice(0, 4).join(" "))})` : ""}.
+             ${(f.refutation || []).length ? `The opponent's best reply: ${esc(f.refutation.slice(0, 3).join(" "))}.` : ""}</p>`}
+      <p class="muted">Red arrow: move played · green arrow: engine's best</p></div></div>`; }).join("");
+  $("#print").innerHTML = `<h1>${esc(h.white || "White")} vs ${esc(h.black || "Black")}</h1>
+    <div class="muted">${[h.date, h.opening, h.result, h.time_control && `TC ${h.time_control}`].filter(Boolean).map(esc).join(" · ")}</div>
+    <p>Accuracy: White ${side("white").accuracy}% (${side("white").mistakes} mistakes, ${side("white").blunders} blunders) · Black ${side("black").accuracy}% (${side("black").mistakes} mistakes, ${side("black").blunders} blunders). Reviewed for ${a.player_color}.</p>
+    <div class="graph">${$("#graph svg").outerHTML}</div>
+    ${review ? `<h2>${esc(review.headline)}</h2><p>${esc(review.story)}</p>` : ""}
+    <h2>Key moments</h2>${moments || "<p>No mistakes by you in this game.</p>"}
+    ${review?.practice?.length ? `<h2>What to practise</h2><ul>${review.practice.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <div class="foot">Analysed with Chess Coach (${esc(a.engine)}, depth ${a.depth}) · pushkarc20.github.io/chess-coach${review ? " · explanations by Claude" : ""}</div>`;
+  await Promise.all([...document.querySelectorAll("#print img")].map(img => img.decode().catch(() => {})));
+}
+$("#pdfBtn").onclick = async () => { await buildPrint(); window.print(); };
+window.__chessCoach = { buildPrint, shareUrl };  // used by the page's automated checks
+
+// ---------- links inside rendered text that jump to a move ----------
+document.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b && S.cur >= 0) go(+b.dataset.go); });
+
 // ---------- keyboard & nav ----------
 document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
   if (S.cur < 0) return; const n = S.analyses[S.cur].moves.length, k = b.dataset.nav;
   if (k === "flip") { S.flip = !S.flip; renderBoard(); return; }
   go({ start: 0, prev: S.ply - 1, next: S.ply + 1, end: n }[k]);
 });
+openSharedGame();
 document.addEventListener("keydown", e => {
   if (S.cur < 0 || ["TEXTAREA", "INPUT", "SELECT"].includes(e.target.tagName)) return;
   if (e.key === "ArrowLeft") go(S.ply - 1); if (e.key === "ArrowRight") go(S.ply + 1);

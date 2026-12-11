@@ -1,0 +1,12 @@
+{
+  "name": "chess-coach-web",
+  "private": true,
+  "type": "module",
+  "description": "Browser version of Chess Coach: Stockfish runs in the page, Claude explains with the visitor's own key.",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "devDependencies": {
+    "stockfish": "19.0.2"
+  }
+}

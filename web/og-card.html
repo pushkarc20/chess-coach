@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!-- Source for og.png (the social preview card). Regenerate: open at 1200x630 and screenshot. -->
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; width: 1200px; height: 630px; background: #f6f4ef; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #191919;
+    display: grid; grid-template-columns: 520px 1fr; align-items: center; gap: 56px; padding: 0 64px; box-sizing: border-box; }
+  .wrap { position: relative; width: 520px; height: 520px; border-radius: 10px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.12); }
+  .board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: 100%; height: 100%; }
+  .sq { display: flex; align-items: center; justify-content: center; } .l { background: #ece3d1; } .d { background: #a7896a; }
+  .hl { box-shadow: inset 0 0 0 999px rgba(246,214,85,.55); }
+  .sq img { width: 92%; height: 92%; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  h1 { font-size: 64px; line-height: 1.05; margin: 0 0 22px; letter-spacing: -.02em; }
+  p { font-size: 28px; line-height: 1.35; margin: 0 0 30px; color: #444; }
+  .tag { display: inline-block; font-size: 22px; font-weight: 700; background: #dc3c3d; color: #fff; border-radius: 99px; padding: 4px 16px; margin-bottom: 22px; }
+  .foot { font-size: 22px; color: #2f6b4f; font-weight: 600; }
+  .brand { font-size: 26px; font-weight: 700; margin-bottom: 28px; }
+</style></head><body>
+<div class="wrap"><div class="board" id="b"></div>
+  <svg viewBox="0 0 8 8"><defs><marker id="r" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#dc3c3d"/></marker>
+  <marker id="g" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#15a34a"/></marker></defs>
+  <line x1="5.5" y1="5.5" x2="4.66" y2="3.82" stroke="#dc3c3d" stroke-width=".16" stroke-linecap="round" opacity=".9" marker-end="url(#r)"/>
+  <line x1="5.5" y1="5.5" x2="3.83" y2="4.66" stroke="#15a34a" stroke-width=".16" stroke-linecap="round" opacity=".9" marker-end="url(#g)"/></svg></div>
+<div>
+  <div class="brand">♞ Chess Coach</div>
+  <div class="tag">4. Nxe5?? walks into a trap</div>
+  <h1>See why you lost, not just where.</h1>
+  <p>Stockfish finds your mistakes. Claude explains them at your rating.</p>
+  <div class="foot">Free · in your browser · chess.com &amp; Lichess</div>
+</div>
+<script>
+  // Position after 1.e4 e5 2.Nf3 Nc6 3.Bc4 Nd4 (Blackburne Shilling trap), White to move
+  const fen = "r1bqkbnr/pppp1ppp/8/4p3/2BnP3/5N2/PPPP1PPP/RNBQK2R";
+  const rows = fen.split("/"); let h = "";
+  rows.forEach((row, ri) => { let f = 0; for (const c of row) { if (/\d/.test(c)) { for (let k = 0; k < +c; k++, f++) h += `<div class="sq ${(f + 7 - ri) % 2 ? "l" : "d"}${f === 3 && ri === 4 ? " hl" : ""}"></div>`; }
+    else { h += `<div class="sq ${(f + 7 - ri) % 2 ? "l" : "d"}${f === 3 && ri === 4 ? " hl" : ""}"><img src="pieces/${c === c.toUpperCase() ? "w" : "b"}${c.toUpperCase()}.svg"></div>`; f++; } } });
+  document.getElementById("b").innerHTML = h;
+</script></body></html>

@@ -2,103 +2,134 @@
 
 [![tests](https://github.com/pushkarc20/chess-coach/actions/workflows/tests.yml/badge.svg)](https://github.com/pushkarc20/chess-coach/actions/workflows/tests.yml)
 
-Fetch your games from chess.com or Lichess (or paste PGN) → Stockfish analyses every move → Claude explains your
-mistakes **at your rating level** and finds patterns across many games.
+**See why you lost, not just where.** Free game review for improving players: Stockfish finds
+your mistakes, right in your browser, and Claude explains them **at your rating**, with one habit
+to practise.
+
+**Try it: [pushkarc20.github.io/chess-coach](https://pushkarc20.github.io/chess-coach/)** — pick chess.com or
+Lichess, type a username, or open a sample review instantly. No account, nothing to install.
 
 ![Chess Coach reviewing a real game: board with played (red) and best (green) move arrows, evaluation graph, annotated move list and a Claude coach review](docs/coach-review.png)
 
 *A real game reviewed by Claude: engine arrows on the board, evaluation graph with mistakes marked, and coaching pitched at a ~1000 rating.*
 
-- **Your games in one click, from chess.com or Lichess**: pick the site, type a username,
-  choose how many games and a time control (all time controls by default). Games come
-  from each site's public API (no login, no key).
-- **Whole-game analysis**: every position evaluated by Stockfish; moves labelled
-  best / good / inaccuracy / mistake / blunder using win-probability loss (same
-  thresholds as Lichess). Moves that look bad get re-checked deeper so sacrifices
-  aren't punished.
-- **Grounded facts**: for each bad move it works out what the opponent's best reply
-  attacks, whether material is lost, whether mate was allowed or missed, how long you
-  thought (from chess.com clock data). Claude is told to explain only these facts,
-  never to invent variations.
-- **Coach review** (Claude): headline lesson, each key moment explained in plain
-  language + a thinking habit, chances your opponent gave you, what to practise.
-- **Patterns** across games: errors by phase, error types, results by opening →
-  Claude turns it into a weekly plan.
-- **How you use your clock** (from chess.com clock data): think time per phase, how
-  often fast vs. slow moves go wrong, time-trouble errors, games lost on time.
-- Works without an API key in **demo mode** (template text instead of Claude).
+## What it does
 
-## Run it locally
+- **Your games in one click**, from chess.com or Lichess (or paste a PGN): most recent first,
+  filtered by time control.
+- **Whole-game analysis**: every position evaluated by Stockfish; moves labelled best / good /
+  inaccuracy / mistake / blunder by win-probability loss (the same thresholds Lichess uses). Moves that
+  look bad are re-checked deeper, so sacrifices aren't punished as blunders.
+- **Grounded facts** for each mistake: what the opponent's best reply attacks, material lost, mate
+  allowed or missed, time spent. Claude explains only these facts and never invents variations.
+- **Coach review** (Claude): the game's main lesson, each key moment in plain language, a thinking
+  habit, chances your opponent gave you, and what to practise.
+- **Patterns across games**: errors by phase and type, results by opening, and a weekly plan.
+- **How you use your clock**: think time by phase, how often fast vs. slow moves go wrong,
+  time-trouble errors, games lost on time.
+- **Share and export**: a share link that opens the same game for anyone, and a PDF with a board
+  diagram for each key moment.
 
-```bash
-# 1. Stockfish
-brew install stockfish            # macOS
-sudo apt install stockfish        # Ubuntu/Debian
-# Windows: download from https://stockfishchess.org/download/ and set STOCKFISH_PATH
+## How it works
 
-# 2. Python deps (Python 3.10+)
-pip install -r requirements.txt
-
-# 3. Optional: real coaching — put your key in a .env file in the project folder
-#    (loaded automatically; never committed). Key from console.anthropic.com,
-#    pay-per-use, separate from a Claude subscription.
-echo 'ANTHROPIC_API_KEY=sk-ant-...' > .env
-
-# 4. Start
-uvicorn app.main:app --reload
-# open http://localhost:8000  → "Try sample games"
+```
+your games ──▶ Stockfish (in your browser) ──▶ grounded facts ──▶ Claude (your key, optional)
+ chess.com      every position, labels          threats, material,   explains at your rating;
+ / Lichess      each move                       mate, clock use      never calculates chess
 ```
 
-Getting your games: pick chess.com or Lichess and type your username in the app. (Or paste a PGN from
-any site: on chess.com open a game → Share → PGN.)
+The page is a static site: Stockfish 19 (the "lite, single-threaded" WebAssembly build, about
+1.8 MB) runs in a Web Worker on the visitor's device, using one CPU core while it analyses. A game
+takes about 1–3 minutes. Games come straight from chess.com's and Lichess's public APIs, which
+allow browser requests.
 
-## Settings (environment variables)
+**Claude is optional and uses the visitor's own Anthropic API key.** The key stays in the browser
+(session only, unless "remember on this device" is ticked) and is sent only to Anthropic, with the
+`anthropic-dangerous-direct-browser-access` header that Anthropic requires for browser calls. A review
+is about 1,000 tokens. Without a key, the app shows a simple engine-based summary.
+
+**Privacy:** no account, no tracking, no server of ours. Share links contain the game's moves
+(compressed into the link), never a key.
+
+## Run it yourself
+
+The site is plain files, so any static server works:
+
+```bash
+cd web && python3 -m http.server 8080     # then open http://localhost:8080
+```
+
+GitHub Pages publishes `web/` on every push to `main` (`.github/workflows/pages.yml`).
+
+## Python analysis API (for developers)
+
+The `app/` folder is the same analysis as a Python service, for integrating it elsewhere: send a
+PGN, get JSON back. It uses native Stockfish (faster and stronger than the browser build), and
+running it locally also serves the browser app at `/`.
+
+```bash
+brew install stockfish            # or: sudo apt install stockfish   (Windows: set STOCKFISH_PATH)
+pip install -r requirements.txt
+echo 'ANTHROPIC_API_KEY=sk-ant-...' > .env    # optional, for /api/review and /api/patterns
+uvicorn app.main:app --reload     # API docs at http://localhost:8000/docs
+```
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/analyze` | One game (PGN) → move-by-move analysis: labels, evals, best moves, facts, clocks |
+| `POST /api/analyze_stream` | Same, with progress as newline-delimited JSON |
+| `POST /api/games` | Recent games from chess.com or Lichess (`source`, `username`, `count`, `time_classes`) |
+| `POST /api/review` | Claude coach review of an analysis (needs `ANTHROPIC_API_KEY`) |
+| `POST /api/patterns` | Statistics across analyses, plus a Claude report when a key is set |
 
 | Variable | Default | What it does |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | – | Turns on Claude coaching. Without it: demo mode. |
+| `ANTHROPIC_API_KEY` | – | Turns on Claude coaching in the API. Without it: demo mode. |
 | `COACH_MODEL` | `claude-sonnet-5-5` | Which Claude model writes the explanations. |
 | `STOCKFISH_PATH` | auto-detect | Path to the Stockfish binary. |
-| `MAX_DEPTH` | 20 | Highest engine depth a request may ask for (min is 14). |
-| `POSITION_TIME` | 0.8 | Extra seconds per position beyond depth 14 (depth 14 is always reached). |
-| `RECHECK_TIME` | 2.0 | Seconds for re-checking a move that looks like a mistake. |
-| `CHESSCOM_USER_AGENT` | `chess-coach/0.1 (+repo URL)` | How the app identifies itself to chess.com's API (they ask for a contact). |
-| `LICHESS_USER_AGENT` | `chess-coach/0.1 (+repo URL)` | Same, for the Lichess API. |
-| `REVIEWS_PER_IP_PER_DAY` | 30 | Cap on Claude calls per visitor — protects your API bill if public. |
+| `MAX_DEPTH` | 20 | Highest engine depth a request may ask for (minimum is 14). |
+| `POSITION_TIME` / `RECHECK_TIME` | 0.8 / 2.0 | Seconds per position beyond depth 14 / for re-checking a suspected mistake. |
+| `CHESSCOM_USER_AGENT` / `LICHESS_USER_AGENT` | `chess-coach/0.1 (+repo URL)` | How the API identifies itself to those sites. |
+| `REVIEWS_PER_IP_PER_DAY` | 30 | Cap on Claude calls per caller. |
 
-## Costs if you make it public
+## Development
 
-Stockfish is free; it only costs CPU. A game review prompt is ~1,000 input tokens
-plus the answer, billed to **your** API key. Reviews are cached (the same game is
-never explained twice) and capped per IP per day. Engine-only analysis never calls
-Claude. Before going public, consider moving Stockfish into the browser
-(stockfish.js / WebAssembly) so visitors' computers do the engine work.
+Both versions are checked against one shared answer key (`tests/golden/answer_key.json`): what any
+sound engine agrees on about the sample games (Morphy plays cleanly, 3...Nf6 allows Qxf7#, and so on).
+If the Python and browser analyses ever drift apart, CI fails.
 
-## Project layout
+```bash
+pytest -q                          # Python: chess correctness, answer key, chess.com/Lichess clients, clock stats
+cd web && npm install && npm test  # browser: unit tests + the answer key with the real in-browser engine
+python -m tests.make_samples       # regenerate the instant sample reviews (web/samples/samples.json)
+```
 
 ```
-app/engine.py     Stockfish analysis, move labels, grounded facts per mistake
-app/coach.py      Claude prompts (rating-aware) + demo mode
-app/patterns.py   statistics across games incl. clock use (no AI)
-app/chesscom.py   fetches recent games from chess.com's public API
-app/lichess.py    fetches recent games from Lichess's public API
-app/main.py       FastAPI server: /api/games (chess.com or Lichess), /api/split, /api/analyze(_stream), /api/review, /api/patterns
-static/index.html the whole web page (board, eval graph, move list, coach, patterns)
-tests/            pytest -q: chess correctness, chess.com + Lichess clients (recorded data, no network), clock stats;
-                  tests/inspect.py prints a game's analysis
-sample_games/     test PGNs
+web/index.html      the app (board, eval graph, move list, coach, patterns, share, PDF)
+web/js/             analysis.js (engine port), engine.js (UCI over a Worker), patterns.js, sources.js, coach.js
+web/vendor/         Stockfish.js 19 lite (GPL-3.0) and chess.js (BSD-2-Clause)
+web/og.png          social preview card (source: web/og-card.html)
+app/                Python analysis API (FastAPI): engine.py, coach.py, patterns.py, chesscom.py, lichess.py
+tests/              Python tests, shared answer key, recorded chess.com/Lichess data (tests never use the network)
 ```
 
 ## Ideas for next steps
 
 1. Turn your blunders into puzzles you practise (spaced repetition).
-2. Move Stockfish into the browser for a cheap public version.
-3. Weekly scheduled report e-mailed to you.
+2. A bot that plays at your level and explains its plans as it goes.
+3. Measure whether coaching works: does the same mistake type get rarer after a review?
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Stockfish is a separate program (GPL-3.0) that this app
-runs as an external process; it is not included in this repository.
+MIT for this project's code — see [LICENSE](LICENSE).
 
-Chess piece images: the "Cburnett" set by Colin M.L. Burnett, used under the BSD
-license — see [static/pieces/LICENSE.md](static/pieces/LICENSE.md).
+Included third-party files keep their own licenses:
+- **Stockfish.js 19** (`web/vendor/stockfish-19-lite-single.*`), GPL-3.0 — see
+  [web/vendor/stockfish.COPYING.txt](web/vendor/stockfish.COPYING.txt); source at
+  [github.com/nmrugg/stockfish.js](https://github.com/nmrugg/stockfish.js) (v19.0.2) and
+  [official-stockfish/Stockfish](https://github.com/official-stockfish/Stockfish). It runs as a separate
+  program in a Web Worker and is spoken to over UCI. The Python API runs native Stockfish as an
+  external process and does not include it.
+- **chess.js** (`web/vendor/chess.js`), BSD-2-Clause — see [web/vendor/chess.js.LICENSE](web/vendor/chess.js.LICENSE).
+- **Chess piece images**: the "Cburnett" set by Colin M.L. Burnett, BSD license — see
+  [web/pieces/LICENSE.md](web/pieces/LICENSE.md).

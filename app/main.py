@@ -1,4 +1,12 @@
-"""Chess Coach web server.
+"""Chess Coach analysis API (Python version).
+
+For developers who want to integrate the analysis: send a PGN, get JSON back.
+  POST /api/analyze          one game -> move-by-move analysis (labels, facts, clocks)
+  POST /api/analyze_stream   same, with progress as newline-delimited JSON
+  POST /api/games            fetch recent games from chess.com or Lichess
+  POST /api/review           Claude coach review (needs ANTHROPIC_API_KEY on the server)
+  POST /api/patterns         statistics across games (+ Claude report if a key is set)
+Interactive docs at /docs. Running locally also serves the browser app (web/) at /.
 
 Run:  uvicorn app.main:app --reload     then open http://localhost:8000
 """
@@ -6,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mimetypes
 import os
 import queue
 import threading
@@ -29,7 +38,9 @@ MAX_PLIES = 400
 MAX_DEPTH = int(os.environ.get("MAX_DEPTH", "20"))
 REVIEWS_PER_IP_PER_DAY = int(os.environ.get("REVIEWS_PER_IP_PER_DAY", "30"))  # protects your API bill
 
-STATIC = Path(__file__).resolve().parent.parent / "static"
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"  # the browser app; the same page is served here for local use
+mimetypes.add_type("application/wasm", ".wasm")  # the in-browser engine
 state: dict = {}
 
 
@@ -41,7 +52,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Chess Coach", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 _review_cache: dict[str, dict] = {}
 _usage: dict[str, list[float]] = defaultdict(list)
@@ -89,12 +99,12 @@ class PatternsIn(BaseModel):
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(WEB / "index.html")
 
 
 @app.get("/samples.pgn")
 def samples():
-    return FileResponse(STATIC.parent / "sample_games" / "samples.pgn", media_type="text/plain")
+    return FileResponse(ROOT / "sample_games" / "samples.pgn", media_type="text/plain")
 
 
 @app.get("/api/status")
@@ -221,3 +231,7 @@ def patterns(body: PatternsIn, request: Request):
         except Exception as e:
             raise HTTPException(502, f"Coach unavailable: {e}")
     return {"stats": stats, "report": report}
+
+
+# The browser app's files (scripts, engine, pieces, samples). Mounted last so the API routes win.
+app.mount("/", StaticFiles(directory=WEB), name="web")
