@@ -4,7 +4,7 @@ export const CONFIG = {
   // "https://chess-coach-relay.<your-subdomain>.workers.dev"
   RELAY_URL: "",
   // GoatCounter code for cookie-free counting of visits and button use, e.g. "chesscoach-pushkar"
-  GOATCOUNTER_CODE: "",
+  GOATCOUNTER_CODE: "chesscoach-pushkar",
   // Who built it (About footer)
   AUTHOR: "Pushkar Choudhary",
   LINKEDIN_URL: "",
