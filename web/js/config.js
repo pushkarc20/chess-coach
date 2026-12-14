@@ -7,6 +7,6 @@ export const CONFIG = {
   GOATCOUNTER_CODE: "chesscoach-pushkar",
   // Who built it (About footer)
   AUTHOR: "Pushkar Choudhary",
-  LINKEDIN_URL: "",
+  LINKEDIN_URL: "https://www.linkedin.com/in/pushkarchoudhary/",
   GITHUB_URL: "https://github.com/pushkarc20/chess-coach",
 };
