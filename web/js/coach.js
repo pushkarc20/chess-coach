@@ -37,11 +37,16 @@ export const GAME_SCHEMA = { type: "object", properties: {
   opponent_gifts: { type: "array", description: "Opponent mistakes the student could have punished, if any.",
     items: { type: "object", properties: { ply: { type: "integer" }, note: str() } } },
   practice: { type: "array", items: str(), description: "2-3 specific things to practise." } } };
+// The improvement plan across many games: exactly three ideas, each tied to evidence from the games.
 export const PATTERN_SCHEMA = { type: "object", properties: {
-  headline: str("The biggest thing costing the student rating points."),
-  patterns: { type: "array", items: { type: "object", properties: { title: str(), evidence: str("Cite the numbers."), fix: str() } } },
-  strengths: { type: "array", items: str() },
-  weekly_plan: { type: "array", items: str(), description: "4-6 concrete practice items for the next week." } } };
+  headline: str("One sentence: the single change that would save the student the most points."),
+  confidence: str("One sentence on how much to trust this plan given how many games it is based on."),
+  ideas: { type: "array", description: "Exactly 3 improvement ideas, most valuable first.", items: { type: "object", properties: {
+    title: str("3-7 words, e.g. 'Check for loose pieces before moving'"),
+    evidence: str("Why: cite the numbers from the statistics that show this."),
+    practice: str("What to do this week to improve it: concrete and doable."),
+    watch_for: str("What to look for in the next games to know it is working.") } } },
+  strengths: { type: "array", items: str(), description: "1-3 real strengths shown by the numbers, if any." } } };
 
 // Structured outputs need additionalProperties: false and every property required, on every object.
 export function strict(schema) {
@@ -74,9 +79,11 @@ export function buildGamePrompt(a, rating) {
 
 export function buildPatternPrompt(stats, rating) {
   return `The student is ${levelGuide(rating)}\n\nSTATISTICS ACROSS THEIR RECENT GAMES (JSON, computed by Stockfish analysis):\n`
-    + `${JSON.stringify(stats, null, 1)}\n\nFind the 2-4 patterns that cost the most points and build a practical weekly plan. `
-    + "Only cite numbers that appear above. The `clock` section shows how they use their time (think time, error rate by think time, time trouble); "
-    + "treat time management as a pattern only if those numbers show one.";
+    + `${JSON.stringify(stats, null, 1)}\n\nWrite an improvement plan with exactly 3 ideas, ranked by how many points each would save. `
+    + "Each idea must rest on numbers that appear above; never invent statistics. The `clock` section shows how they use their time "
+    + "(think time, error rate by think time, time trouble); use time management only if those numbers show a problem. "
+    + `This plan is based on ${stats.games} game${stats.games === 1 ? "" : "s"}: with fewer than 5 games, say plainly in \`confidence\` that the evidence is thin `
+    + "and frame the ideas as things to test, not conclusions.";
 }
 
 export async function callClaude({ apiKey, model, schema, prompt, maxTokens = 6000, fetchImpl = fetch }) {
@@ -139,7 +146,16 @@ export function demoReview(a) {
 }
 
 export function demoPatterns(stats) {
-  return { headline: "Demo mode — add your Anthropic API key for a real pattern report.",
-    patterns: stats.error_types.slice(0, 3).map(e => ({ title: e.label, evidence: `${e.count} times in ${stats.games} games`, fix: "Practise this theme in puzzles." })),
-    strengths: [], weekly_plan: ["Review each loss for 10 minutes."], _demo: true };
+  return { headline: "Demo mode — a simple summary. Claude writes a real plan with the free coach or your own key.",
+    confidence: `Based on ${stats.games} games.`,
+    ideas: stats.error_types.slice(0, 3).map(e => ({ title: e.label, evidence: `${e.count} times in ${stats.games} games.`,
+      practice: "Practise this theme in puzzles.", watch_for: "Whether it happens less often in your next games." })),
+    strengths: [], _demo: true };
+}
+
+// Older reports (before the plan format) listed `patterns` + `weekly_plan`; show them as ideas.
+export function asPlan(r) {
+  if (!r || r.ideas) return r;
+  return { ...r, ideas: (r.patterns || []).map(p => ({ title: p.title, evidence: p.evidence, practice: p.fix, watch_for: "" })),
+    practice_list: r.weekly_plan || [] };
 }

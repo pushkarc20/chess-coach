@@ -172,7 +172,8 @@
       <button class="primary" id="ccGo" style="align-self:flex-end">Fetch &amp; analyse</button>
     </div>
     <div class="muted" style="margin:6px 0 4px">Most recent games first · public data, no login needed · each game takes about a minute in your browser</div>
-    <div class="muted" style="margin:0 0 16px">Don't play online? Try a famous player: <button class="link" data-famous="chesscom:Hikaru">Hikaru Nakamura (chess.com)</button> · <button class="link" data-famous="lichess:DrNykterstein">Magnus Carlsen (Lichess)</button></div>
+    <div class="muted" style="margin:0 0 8px">Don't play online? Try a famous player: <button class="link" data-famous="chesscom:GothamChess">GothamChess (Levy Rozman)</button> · <button class="link" data-famous="chesscom:Hikaru">Hikaru Nakamura</button> · <button class="link" data-famous="lichess:DrNykterstein">Magnus Carlsen</button></div>
+    <div class="note" id="coachTop" style="margin:0 0 16px"></div>
     <h2>…or paste games (PGN)</h2>
     <textarea id="pgn" placeholder="Paste PGN here — from chess.com: open a game → Share → PGN. You can paste many games at once."></textarea>
     <div class="row" style="margin-top:10px">
@@ -194,7 +195,8 @@
 
   <section class="card" id="games">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Games</h2>
-      <button id="patternBtn" disabled>Find patterns across games</button></div>
+      <button id="patternBtn" disabled>Get my improvement plan</button></div>
+    <div class="note" id="planTip">Tip: the improvement plan looks across all analysed games. It's more reliable with 10 or more (about 7 minutes in your browser). It counts as one coach review.</div>
     <table class="games"><thead><tr><th>#</th><th>Game</th><th>You</th><th>Result</th><th>Accuracy</th><th title="Mistakes / blunders">M / B</th></tr></thead><tbody id="gameRows"></tbody></table>
   </section>
 
@@ -247,7 +249,7 @@ import { Engine } from "./js/engine.js";
 import { splitPgn, analyseGame, gameHeaders } from "./js/analysis.js";
 import { aggregate } from "./js/patterns.js";
 import { chesscomGames, lichessGames } from "./js/sources.js";
-import { MODELS, GAME_SCHEMA, PATTERN_SCHEMA, buildGamePrompt, buildPatternPrompt, callClaude, callRelay, relayStatus, demoReview, demoPatterns } from "./js/coach.js";
+import { MODELS, GAME_SCHEMA, PATTERN_SCHEMA, buildGamePrompt, buildPatternPrompt, callClaude, callRelay, relayStatus, demoReview, demoPatterns, asPlan } from "./js/coach.js";
 import { CONFIG } from "./js/config.js";
 
 // ---------- cookie-free counting (GoatCounter): visits and which features get used, nothing personal ----------
@@ -541,41 +543,57 @@ function renderGraph() {
 
 // ---------- coach ----------
 let freeLeft = null;  // free coach reviews left today for this visitor (null = unknown)
-async function refreshFreeLeft() { if (CONFIG.RELAY_URL && !coachKey()) { freeLeft = await relayStatus(CONFIG.RELAY_URL); if (S.cur >= 0 && !S.reviews[S.cur]) renderCoach(); } }
-function keyPanel() {
-  const k = coachKey();
-  if (k) return `<div class="note">Using your Anthropic key (${esc(k.slice(0, 10))}…) with ${esc(MODELS[coachModel()] || coachModel())}. <button class="link" id="keyForget">Remove key</button></div>`;
-  if (CONFIG.RELAY_URL) return `<details class="note" style="margin:8px 0"><summary>Have your own Anthropic API key? Use it instead</summary>${ownKeyForm()}</details>`;
-  return ownKeyForm();
+async function refreshFreeLeft() {
+  if (CONFIG.RELAY_URL && !coachKey()) { freeLeft = await relayStatus(CONFIG.RELAY_URL); renderCoachTop(); if (S.cur >= 0 && !S.reviews[S.cur]) renderCoach(); }
 }
+// The visitor's own key lives in one place: the "Get your games" box. The coach panel links to it.
+function renderCoachTop() {
+  const k = coachKey(), el = $("#coachTop");
+  if (k) el.innerHTML = `Coach reviews: using your Anthropic key (${esc(k.slice(0, 10))}…), ${esc(MODELS[coachModel()] || coachModel())}. <button class="link" id="keyForget">Remove key</button>`;
+  else el.innerHTML = (CONFIG.RELAY_URL ? `Coach reviews: <b>free</b>, ${freeLeft ?? 3} left today, written by Claude.` : "Coach reviews need an Anthropic API key; without one you get a simple engine summary.")
+    + ` <button class="link" id="ownKeyOpen">${CONFIG.RELAY_URL ? "Use my own Anthropic key instead" : "Add my key"}</button><div id="ownKeyBox" hidden>${ownKeyForm()}</div>`;
+  wireKeyPanel();
+  if ($("#ownKeyOpen")) $("#ownKeyOpen").onclick = () => { $("#ownKeyBox").hidden = !$("#ownKeyBox").hidden; if (!$("#ownKeyBox").hidden) $("#keyIn").focus(); };
+}
+function openKeyForm() {
+  renderCoachTop();
+  if ($("#ownKeyBox")) $("#ownKeyBox").hidden = false;
+  $("#coachTop").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("#keyIn")?.focus({ preventScroll: true });
+}
+const keyLink = label => coachKey() ? "" : `<button class="link" data-openkey>${label}</button>`;
+document.addEventListener("click", e => { if (e.target.closest("[data-openkey]")) openKeyForm(); });
 function ownKeyForm() {
-  return `<div class="keybox"><b style="font-size:14px">${CONFIG.RELAY_URL ? "Use your own Anthropic API key" : "Optional: add your Anthropic API key for written coaching"}</b>
+  return `<div class="keybox"><b style="font-size:14px">Use your own Anthropic API key</b>
     <div class="row" style="margin-top:6px"><input type="password" id="keyIn" placeholder="sk-ant-..." autocomplete="off">
       <select id="modelIn">${Object.entries(MODELS).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>
       <button id="keySave">Use key</button></div>
     <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="keyRemember"> Remember on this device</label>
-    <div class="note">Your key stays in this browser and is sent only to Anthropic. Each review costs a fraction of a cent on your own account (about 3,000 tokens). Get a key at console.anthropic.com.${CONFIG.RELAY_URL ? "" : " Without a key you get a simple engine-based summary."}</div></div>`;
+    <div class="note">Your key stays in this browser and is sent only to Anthropic. Each review costs a fraction of a cent on your own account (about 3,000 tokens), with no daily limit. Get a key at console.anthropic.com.</div></div>`;
 }
+function afterKeyChange(msg) { toast(msg); renderCoachTop(); if (S.cur >= 0) renderCoach(); refreshFreeLeft(); }
 function wireKeyPanel() {
-  $("#keySave") && ($("#keySave").onclick = () => {
+  if ($("#keySave")) $("#keySave").onclick = () => {
     const k = $("#keyIn").value.trim();
     if (!/^sk-ant-/.test(k)) { toast("That doesn't look like an Anthropic key (it starts with sk-ant-)."); return; }
     store.set("cc_key", k, $("#keyRemember").checked); store.set("cc_model", $("#modelIn").value, $("#keyRemember").checked);
-    toast("Key saved in this browser."); renderCoach();
-  });
-  $("#keyForget") && ($("#keyForget").onclick = () => { store.del("cc_key"); store.del("cc_model"); toast("Key removed."); renderCoach(); });
+    afterKeyChange("Key saved in this browser. Coach reviews now use your key.");
+  };
+  if ($("#keyForget")) $("#keyForget").onclick = () => { store.del("cc_key"); store.del("cc_model"); afterKeyChange("Key removed."); };
 }
 function renderCoach() {
   const r = S.reviews[S.cur];
   if (!r) {
     const free = CONFIG.RELAY_URL && !coachKey();
-    const freeNote = free ? `<div class="note">Free: ${freeLeft == null ? "a few" : freeLeft} coach review${freeLeft === 1 ? "" : "s"} left today, written by Claude.</div>` : "";
+    const note = coachKey() ? `Uses your own Anthropic key.`
+      : free ? `Free: ${freeLeft == null ? "a few" : freeLeft} review${freeLeft === 1 ? "" : "s"} left today, written by Claude · ${keyLink("use my own key")}`
+      : `Without a key you get a simple engine summary · ${keyLink("add my Anthropic key")}`;
     $("#coach").innerHTML = `<h2>Coach review</h2><p class="muted">Plain-language explanations of your key moments, pitched at your rating.</p>
-      <button class="primary" id="reviewBtn">Explain my mistakes</button>${freeNote}${keyPanel()}`;
-    $("#reviewBtn").onclick = getReview; wireKeyPanel(); return; }
+      <button class="primary" id="reviewBtn">Explain my mistakes</button><div class="note">${note}</div>`;
+    $("#reviewBtn").onclick = getReview; return; }
   if (r.loading) { $("#coach").innerHTML = `<h2>Coach review</h2><span class="spinner"></span> Your coach is looking at the game…`; return; }
-  if (r.error) { $("#coach").innerHTML = `<h2>Coach review</h2><div class="err">${esc(r.error)}</div><button id="retryBtn">Try again</button>${r.limit ? ownKeyForm() : keyPanel()}`;
-    $("#retryBtn").onclick = () => { delete S.reviews[S.cur]; renderCoach(); }; wireKeyPanel(); return; }
+  if (r.error) { $("#coach").innerHTML = `<h2>Coach review</h2><div class="err">${esc(r.error)}</div><div class="row" style="margin-top:8px"><button id="retryBtn">Try again</button>${r.limit && !coachKey() ? `<button class="primary" data-openkey>Use my own Anthropic key</button>` : ""}</div>`;
+    $("#retryBtn").onclick = () => { delete S.reviews[S.cur]; renderCoach(); }; return; }
   const a = S.analyses[S.cur], byPly = Object.fromEntries(a.moves.map(m => [m.ply, m]));
   const mom = (r.moments || []).map(x => { const m = byPly[x.ply]; return `<div class="moment">
       <div class="t">${m ? `<button class="link" data-go="${x.ply - 1}">${esc(moveName(m))}</button><span class="tag ${m.label}">${m.label}</span>` : ""}${esc(x.title)}</div>
@@ -585,11 +603,10 @@ function renderCoach() {
   $("#coach").innerHTML = `<h2>Coach review</h2><h3>${esc(r.headline)}</h3><p>${esc(r.story)}</p>${mom}${gifts}
     <div class="moment"><div class="t">What to practise</div><ul class="plain">${(r.practice || []).map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>
     ${r._sample ? `<div class="muted">Sample review, written by Claude (${esc(r._usage?.model || "")}) for a ~1050-rated player. ${CONFIG.RELAY_URL ? "Try it on your own games: a few free reviews a day are included." : "Add your own key to get reviews of your games."}</div>`
-      : r._free ? `<div class="muted">Written by Claude (${esc(r._usage?.model || "")}) through the free coach · ${freeLeft ?? 0} free review${freeLeft === 1 ? "" : "s"} left today</div>`
+      : r._free ? `<div class="muted">Written by Claude (${esc(r._usage?.model || "")}) through the free coach · ${freeLeft ?? 0} free review${freeLeft === 1 ? "" : "s"} left today · ${keyLink("use my own key")}</div>`
       : r._usage ? `<div class="muted">${esc(r._usage.model)} · ${r._usage.input_tokens + r._usage.output_tokens} tokens</div>` : ""}
-    ${r._demo ? keyPanel() + `<button id="redoBtn">Explain again</button>` : ""}`;
+    ${r._demo ? `<div class="note">${keyLink("Add your Anthropic key for a real review")}</div><button id="redoBtn">Explain again</button>` : ""}`;
   if ($("#redoBtn")) $("#redoBtn").onclick = () => { delete S.reviews[S.cur]; getReview(); };
-  wireKeyPanel();
 }
 async function getReview() {
   const i = S.cur, a = S.analyses[i], key = coachKey(), rating = +$("#rating").value || null;
@@ -597,7 +614,7 @@ async function getReview() {
   S.reviews[i] = { loading: true }; renderCoach();
   try {
     if (key) { S.reviews[i] = await callClaude({ apiKey: key, model: coachModel(), schema: GAME_SCHEMA, prompt: buildGamePrompt(a, rating) }); track("review-own-key"); }
-    else { const out = await callRelay({ url: CONFIG.RELAY_URL, kind: "game", payload: { analysis: a }, rating }); S.reviews[i] = out.review; freeLeft = out.left; track("review-free"); }
+    else { const out = await callRelay({ url: CONFIG.RELAY_URL, kind: "game", payload: { analysis: a }, rating }); S.reviews[i] = out.review; freeLeft = out.left; track("review-free"); renderCoachTop(); }
   } catch (e) { S.reviews[i] = { error: e.message, limit: e.left === 0 }; if (e.left === 0) freeLeft = 0; }
   if (S.cur === i) renderCoach();
 }
@@ -606,7 +623,7 @@ async function getReview() {
 $("#patternBtn").onclick = async () => {
   const done = S.analyses.filter(a => a && !a.error);
   const el = $("#patterns"); el.style.display = "block";
-  el.innerHTML = `<h2>Patterns across ${done.length} games</h2><span class="spinner"></span> Looking for patterns…`;
+  el.innerHTML = `<h2>Your improvement plan</h2><span class="spinner"></span> Looking across ${done.length} games…`;
   try {
     const s = aggregate(done), key = coachKey();
     const rating = +$("#rating").value || null;
@@ -615,25 +632,30 @@ $("#patternBtn").onclick = async () => {
       if (S.sampleReport) r = S.sampleReport;
       else if (key) r = await callClaude({ apiKey: key, model: coachModel(), schema: PATTERN_SCHEMA, prompt: buildPatternPrompt(s, rating), maxTokens: 5000 });
       else if (CONFIG.RELAY_URL) {
-        try { const out = await callRelay({ url: CONFIG.RELAY_URL, kind: "patterns", payload: { stats: s }, rating }); r = out.review; freeLeft = out.left; }
+        try { const out = await callRelay({ url: CONFIG.RELAY_URL, kind: "patterns", payload: { stats: s }, rating }); r = out.review; freeLeft = out.left; renderCoachTop(); }
         catch (e) { note = e.message; r = demoPatterns(s); }
       } else r = demoPatterns(s);
     }
     track("patterns");
+    r = asPlan(r);
     const maxT = Math.max(1, ...s.error_types.map(e => e.count));
     const phase = Object.entries(s.errors_by_phase).map(([p, v]) => `${p}: ${v.errors} errors in ${v.moves} moves`).join(" · ");
-    el.innerHTML = `<h2>Patterns across ${s.games} games</h2>
-      ${note ? `<div class="err">${esc(note)}</div>` : ""}${r ? `<h3 style="margin:4px 0">${esc(r.headline)}</h3>` : ""}
+    const ideas = (r?.ideas || []).map((x, i) => `<div class="moment"><div class="t">${i + 1}. ${esc(x.title)}</div>
+        <p><b>Why:</b> ${esc(x.evidence)}</p><p><b>Practise:</b> ${esc(x.practice)}</p>${x.watch_for ? `<p class="habit"><b>In your next games:</b> ${esc(x.watch_for)}</p>` : ""}</div>`).join("");
+    el.innerHTML = `<h2>Your improvement plan · ${s.games} games</h2>
+      ${note ? `<div class="err">${esc(note)}</div>` : ""}${r ? `<h3 style="margin:4px 0">${esc(r.headline)}</h3>${r.confidence ? `<p class="muted" style="margin:2px 0 6px">${esc(r.confidence)}</p>` : ""}${ideas}
+        ${(r.strengths || []).length ? `<div class="moment"><div class="t">Strengths</div><ul class="plain">${r.strengths.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+        ${(r.practice_list || []).length ? `<div class="moment"><div class="t">This week</div><ul class="plain">${r.practice_list.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+        ${r._sample ? `<div class="muted">Sample plan, written by Claude for a ~1050-rated player.</div>` : r._demo ? `<div class="note">${keyLink("Add your Anthropic key for a real plan")}</div>` : ""}
+        <div class="t" style="font-weight:600;margin:16px 0 4px">The numbers behind it</div>` : ""}
       <p class="muted">Results: ${Object.entries(s.results).map(([k, v]) => `${v} ${v === 1 ? k : ({ loss: "losses", win: "wins", draw: "draws" }[k] || k)}`).join(", ")} ·
         ${s.per_game} mistakes+blunders per game · ${phase}${s.avg_first_blunder_move ? ` · first blunder around move ${s.avg_first_blunder_move}` : ""}
 </p>
       ${clockSection(s.clock)}
       ${s.error_types.length ? `<div class="t" style="font-weight:600;margin:12px 0 4px">Most common mistake types</div>` : ""}
       <div class="bars">${s.error_types.map(e => `<div class="bar"><span>${esc(e.label)}</span><div class="track"><div class="fill" style="width:${100 * e.count / maxT}%"></div></div><span>${e.count}</span></div>`).join("")}</div>
-      ${r ? `${(r.patterns || []).map(p => `<div class="moment"><div class="t">${esc(p.title)}</div><p class="muted">${esc(p.evidence)}</p><p>${esc(p.fix)}</p></div>`).join("")}
-        ${(r.strengths || []).length ? `<div class="moment"><div class="t">Strengths</div><ul class="plain">${r.strengths.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
-        <div class="moment"><div class="t">This week's plan</div><ul class="plain">${(r.weekly_plan || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}`;
-  } catch (e) { el.innerHTML = `<h2>Patterns</h2><div class="err">${esc(e.message)}</div>`; }
+`;
+  } catch (e) { el.innerHTML = `<h2>Your improvement plan</h2><div class="err">${esc(e.message)}</div>`; }
   el.scrollIntoView({ behavior: "smooth", block: "start" });
 };
 
@@ -728,6 +750,7 @@ document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
   go({ start: 0, prev: S.ply - 1, next: S.ply + 1, end: n }[k]);
 });
 openSharedGame();
+renderCoachTop();
 refreshFreeLeft();
 // Privacy text matches what is switched on
 $("#privFree").hidden = !CONFIG.RELAY_URL; $("#privKey").hidden = !!CONFIG.RELAY_URL; $("#privCount").hidden = !CONFIG.GOATCOUNTER_CODE;

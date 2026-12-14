@@ -73,22 +73,24 @@ GAME_TOOL = {
 
 PATTERN_TOOL = {
     "name": "pattern_report",
-    "description": "Coaching summary across many games.",
+    "description": "Improvement plan across many games: exactly three ideas tied to evidence.",
     "input_schema": {
         "type": "object",
         "properties": {
-            "headline": {"type": "string", "description": "The biggest thing costing the student rating points."},
-            "patterns": {
-                "type": "array",
+            "headline": {"type": "string", "description": "One sentence: the single change that would save the student the most points."},
+            "confidence": {"type": "string", "description": "One sentence on how much to trust this plan given how many games it is based on."},
+            "ideas": {
+                "type": "array", "description": "Exactly 3 improvement ideas, most valuable first.",
                 "items": {"type": "object", "properties": {
-                    "title": {"type": "string"}, "evidence": {"type": "string", "description": "Cite the numbers."},
-                    "fix": {"type": "string"}}, "required": ["title", "evidence", "fix"]},
+                    "title": {"type": "string", "description": "3-7 words, e.g. 'Check for loose pieces before moving'"},
+                    "evidence": {"type": "string", "description": "Why: cite the numbers from the statistics that show this."},
+                    "practice": {"type": "string", "description": "What to do this week to improve it: concrete and doable."},
+                    "watch_for": {"type": "string", "description": "What to look for in the next games to know it is working."}},
+                    "required": ["title", "evidence", "practice", "watch_for"]},
             },
-            "strengths": {"type": "array", "items": {"type": "string"}},
-            "weekly_plan": {"type": "array", "items": {"type": "string"},
-                            "description": "4-6 concrete practice items for the next week."},
+            "strengths": {"type": "array", "items": {"type": "string"}, "description": "1-3 real strengths shown by the numbers, if any."},
         },
-        "required": ["headline", "patterns", "weekly_plan"],
+        "required": ["headline", "confidence", "ideas", "strengths"],
     },
 }
 
@@ -180,11 +182,13 @@ def review_game(analysis: dict, rating: int | None = None) -> dict:
 def review_patterns(stats: dict, rating: int | None = None) -> dict:
     if not coach_available():
         return demo_patterns(stats)
-    prompt = (f"The student is {level_guide(rating)}\n\nSTATISTICS ACROSS THEIR RECENT GAMES (JSON, computed by "
-              f"Stockfish analysis):\n{json.dumps(stats, indent=1)}\n\nFind the 2-4 patterns that cost the most points "
-              "and build a practical weekly plan. Only cite numbers that appear above. "
-              "The `clock` section shows how they use their time (think time, error rate by think time, time trouble); "
-              "treat time management as a pattern only if those numbers show one.")
+    n = stats["games"]
+    prompt = (f"The student is {level_guide(rating)}\n\nSTATISTICS ACROSS THEIR RECENT GAMES (JSON, computed by Stockfish analysis):\n"
+              f"{json.dumps(stats, indent=1)}\n\nWrite an improvement plan with exactly 3 ideas, ranked by how many points each would save. "
+              "Each idea must rest on numbers that appear above; never invent statistics. The `clock` section shows how they use their time "
+              "(think time, error rate by think time, time trouble); use time management only if those numbers show a problem. "
+              f"This plan is based on {n} game{'' if n == 1 else 's'}: with fewer than 5 games, say plainly in `confidence` that the evidence is thin "
+              "and frame the ideas as things to test, not conclusions.")
     return _call(PATTERN_TOOL, prompt, 5000)
 
 
@@ -232,7 +236,8 @@ def demo_review(analysis: dict) -> dict:
 
 
 def demo_patterns(stats: dict) -> dict:
-    pats = [{"title": e["label"], "evidence": f"{e['count']} times in {stats['games']} games", "fix": "Practise this theme in puzzles."}
-            for e in stats["error_types"][:3]]
-    return {"headline": "Demo mode — add an ANTHROPIC_API_KEY for a real pattern report.",
-            "patterns": pats, "strengths": [], "weekly_plan": ["Review each loss for 10 minutes."], "_demo": True}
+    ideas = [{"title": e["label"], "evidence": f"{e['count']} times in {stats['games']} games.",
+              "practice": "Practise this theme in puzzles.", "watch_for": "Whether it happens less often in your next games."}
+             for e in stats["error_types"][:3]]
+    return {"headline": "Demo mode — add an ANTHROPIC_API_KEY for a real improvement plan.",
+            "confidence": f"Based on {stats['games']} games.", "ideas": ideas, "strengths": [], "_demo": True}

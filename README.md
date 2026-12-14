@@ -24,7 +24,7 @@ Lichess, type a username, or open a sample review instantly. No account, nothing
   allowed or missed, time spent. Claude explains only these facts and never invents variations.
 - **Coach review** (Claude): the game's main lesson, each key moment in plain language, a thinking
   habit, chances your opponent gave you, and what to practise.
-- **Patterns across games**: errors by phase and type, results by opening, and a weekly plan.
+- **Improvement plan across games**: errors by phase and type, results by opening, and 3 ranked ideas (why, what to practise, what to watch for in your next games). It says how much to trust it: analyse 10+ games for a solid plan.
 - **How you use your clock**: think time by phase, how often fast vs. slow moves go wrong,
   time-trouble errors, games lost on time.
 - **Share and export**: a share link that opens the same game for anyone, and a PDF with a board
