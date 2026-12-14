@@ -43,13 +43,18 @@ The page is a static site: Stockfish 19 (the "lite, single-threaded" WebAssembly
 takes about 1–3 minutes. Games come straight from chess.com's and Lichess's public APIs, which
 allow browser requests.
 
-**Claude is optional and uses the visitor's own Anthropic API key.** The key stays in the browser
-(session only, unless "remember on this device" is ticked) and is sent only to Anthropic, with the
-`anthropic-dangerous-direct-browser-access` header that Anthropic requires for browser calls. A review
-is about 1,000 tokens. Without a key, the app shows a simple engine-based summary.
+**Claude coach reviews, two ways:**
+- **Free coach:** a few reviews a day per visitor through a small relay ([worker/](worker/README.md), a
+  Cloudflare Worker). The relay receives the game's engine facts, builds the prompt itself and calls Claude with
+  a key kept in Cloudflare, under per-visitor and daily caps and a Console spend limit.
+- **Your own key:** stays in the browser (session only, unless "remember on this device" is ticked) and is sent
+  only to Anthropic, with the `anthropic-dangerous-direct-browser-access` header Anthropic requires for browser
+  calls. A review is about 3,000 tokens.
 
-**Privacy:** no account, no tracking, no server of ours. Share links contain the game's moves
-(compressed into the link), never a key.
+**Privacy:** no account and no cookies. The relay keeps a one-way hash of IP address and date for two days
+to enforce limits. Visits and feature use are counted with GoatCounter (cookie-free, no personal data).
+Share links contain the game's moves (compressed into the link), never a key. Settings live in
+[`web/js/config.js`](web/js/config.js).
 
 ## Run it yourself
 
@@ -101,6 +106,7 @@ If the Python and browser analyses ever drift apart, CI fails.
 ```bash
 pytest -q                          # Python: chess correctness, answer key, chess.com/Lichess clients, clock stats
 cd web && npm install && npm test  # browser: unit tests + the answer key with the real in-browser engine
+cd worker && npm test              # relay: caps, input checking, origin check (fake Anthropic and KV)
 python -m tests.make_samples       # regenerate the instant sample reviews (web/samples/samples.json)
 ```
 
@@ -108,7 +114,9 @@ python -m tests.make_samples       # regenerate the instant sample reviews (web/
 web/index.html      the app (board, eval graph, move list, coach, patterns, share, PDF)
 web/js/             analysis.js (engine port), engine.js (UCI over a Worker), patterns.js, sources.js, coach.js
 web/vendor/         Stockfish.js 19 lite (GPL-3.0) and chess.js (BSD-2-Clause)
+web/js/config.js    relay address, GoatCounter code, About links
 web/og.png          social preview card (source: web/og-card.html)
+worker/             free coach relay (Cloudflare Worker) + its tests and setup guide
 app/                Python analysis API (FastAPI): engine.py, coach.py, patterns.py, chesscom.py, lichess.py
 tests/              Python tests, shared answer key, recorded chess.com/Lichess data (tests never use the network)
 ```

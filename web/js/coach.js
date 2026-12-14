@@ -100,6 +100,22 @@ export async function callClaude({ apiKey, model, schema, prompt, maxTokens = 60
   return out;
 }
 
+// The free coach: the relay (worker/) builds the prompt from these engine facts and calls Claude
+// with a capped key that lives in Cloudflare. payload = { analysis } or { stats }.
+export async function callRelay({ url, kind, payload, rating, fetchImpl = fetch }) {
+  let r;
+  try { r = await fetchImpl(`${url}/review`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ kind, rating, ...payload }) }); }
+  catch { throw new Error("Couldn't reach the free coach. Check your connection and try again."); }
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(body.error || `The free coach is unavailable right now (HTTP ${r.status}).`); e.left = body.left; throw e; }
+  return { review: { ...body.review, _free: true }, left: body.left };
+}
+
+export async function relayStatus(url, fetchImpl = fetch) {
+  try { const r = await fetchImpl(`${url}/status`); return r.ok ? (await r.json()).left : null; } catch { return null; }
+}
+
 // ---------- demo mode (no key): plain templates from the engine facts ----------
 const TAG_TEXT = { allowed_mate: "This allowed a forced checkmate.", hung_piece: "This left a piece where it could simply be taken.",
   allowed_fork: "This allowed a fork (one piece attacking two of yours).", loses_material: "This loses material by force.",

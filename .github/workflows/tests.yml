@@ -35,3 +35,16 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run tests (unit tests + the shared answer key with real Stockfish)
         run: npm test
+
+  relay:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Run relay tests (fake Anthropic and KV, no network)
+        run: npm test

@@ -17,6 +17,8 @@ Two implementations of the same analysis:
   the prompt — don't ask the model to work it out.
 - The browser never sends the visitor's API key anywhere but api.anthropic.com, and never puts it in a
   share link or PDF. Keep the privacy text on the page true if behaviour changes.
+- The relay (worker/) must never forward free text to Claude: it builds prompts from checked, trimmed engine
+  facts only (cleanAnalysis / cleanStats). Keep its caps, origin check and IP hashing; keep worker tests green.
 - Engine depth below 14 mislabels sacrifices (the Opera Game's 15.Bxd7+ shows as a blunder). Keep `MIN_DEPTH`.
 - Win% thresholds (5/10/15) and the accuracy formula follow Lichess. Change only with a test showing why.
 - chess.com (app/chesscom.py) and Lichess (app/lichess.py) APIs: one request at a time, always send the

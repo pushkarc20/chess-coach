@@ -1,0 +1,12 @@
+// Site settings. Empty values switch the feature off.
+export const CONFIG = {
+  // Free coach relay (worker/). Set after `npx wrangler deploy` prints the address, e.g.
+  // "https://chess-coach-relay.<your-subdomain>.workers.dev"
+  RELAY_URL: "",
+  // GoatCounter code for cookie-free counting of visits and button use, e.g. "chesscoach-pushkar"
+  GOATCOUNTER_CODE: "",
+  // Who built it (About footer)
+  AUTHOR: "Pushkar Choudhary",
+  LINKEDIN_URL: "",
+  GITHUB_URL: "https://github.com/pushkarc20/chess-coach",
+};

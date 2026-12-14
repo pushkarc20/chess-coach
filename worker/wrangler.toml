@@ -1,0 +1,14 @@
+# Cloudflare Worker that lets visitors without their own Anthropic key get a capped number of coach reviews.
+# Setup (once): see worker/README.md
+name = "chess-coach-relay"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGINS = "https://pushkarc20.github.io,http://localhost:8080,http://localhost:8000"
+MODEL = "claude-sonnet-5-5"
+PER_IP_PER_DAY = "3"     # free reviews per visitor per day (game reviews and pattern reports both count)
+PER_DAY = "100"          # free reviews per day for everyone together
+
+# The secret ANTHROPIC_API_KEY is set with `npx wrangler secret put ANTHROPIC_API_KEY` (never in this file).
+# The KV namespace below is added by the setup step in worker/README.md.

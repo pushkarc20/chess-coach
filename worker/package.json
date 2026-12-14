@@ -1,0 +1,10 @@
+{
+  "name": "chess-coach-relay",
+  "private": true,
+  "type": "module",
+  "description": "Free coach relay: builds the review prompt from engine facts and calls Claude with a capped key.",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "deploy": "npx wrangler@4 deploy"
+  }
+}

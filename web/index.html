@@ -126,6 +126,8 @@
   .tools { display: flex; gap: 8px; }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 14px; border-radius: 8px; font-size: 14px; display: none; z-index: 10; }
   #print { display: none; }
+  @media (max-width: 600px) { table.games th:nth-child(3), table.games td:nth-child(3) { display: none; }
+    table.games { font-size: 13px; } table.games td, table.games th { padding: 6px 4px; } table.games td:last-child { white-space: nowrap; } }
   @media (max-width: 600px) { main { padding: 12px; } .bars .bar { grid-template-columns: 1fr 80px 40px; } .stats { grid-template-columns: 1fr; } header { padding: 12px; } }
   @media print {
     body { background: #fff; color: #111; font-size: 12px; }
@@ -151,13 +153,13 @@
   <section class="card hero" id="hero">
     <div>
       <h2>See why you lost, not just where.</h2>
-      <p>Free game review for improving players. Stockfish finds your mistakes, right here in your browser. Claude explains them at your rating, with one habit to practise.</p>
+      <p>Free game review for improving players. Stockfish finds your mistakes, right here in your browser. Claude explains them at your rating, with one habit to practise. Don't play chess? Open the sample to see what it does.</p>
       <div class="row"><button class="primary" id="heroSample">See a sample review (instant)</button><button id="heroOwn">Analyse my games</button></div>
     </div>
     <ol>
       <li>Pick chess.com or Lichess and type your username.</li>
       <li>Your games are analysed on your device. Nothing is uploaded.</li>
-      <li>Optional: add your own Anthropic API key for written coaching.</li>
+      <li>Claude explains your mistakes at your rating, with a habit to practise.</li>
     </ol>
   </section>
   <section class="card" id="input">
@@ -165,11 +167,12 @@
     <div class="row">
       <label class="f">From<select id="ccSource"><option value="chesscom" selected>Chess.com</option><option value="lichess">Lichess</option></select></label>
       <label class="f">Username<input id="ccUser" placeholder="e.g. your_username" autocomplete="off"></label>
-      <label class="f">How many<select id="ccCount"><option selected>5</option><option>10</option><option>20</option><option>30</option></select></label>
+      <label class="f">How many<select id="ccCount"><option selected>2</option><option>5</option><option>10</option><option>20</option></select></label>
       <label class="f">Time control<select id="ccClass"><option value="" selected>All time controls</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="classical" id="optClassical" hidden>Classical</option><option value="daily" id="optDaily">Daily</option></select></label>
       <button class="primary" id="ccGo" style="align-self:flex-end">Fetch &amp; analyse</button>
     </div>
-    <div class="muted" style="margin:6px 0 16px">Most recent games first · uses the site's public data, no login needed · each game takes about 1–3 minutes in your browser</div>
+    <div class="muted" style="margin:6px 0 4px">Most recent games first · public data, no login needed · each game takes about a minute in your browser</div>
+    <div class="muted" style="margin:0 0 16px">Don't play online? Try a famous player: <button class="link" data-famous="chesscom:Hikaru">Hikaru Nakamura (chess.com)</button> · <button class="link" data-famous="lichess:DrNykterstein">Magnus Carlsen (Lichess)</button></div>
     <h2>…or paste games (PGN)</h2>
     <textarea id="pgn" placeholder="Paste PGN here — from chess.com: open a game → Share → PGN. You can paste many games at once."></textarea>
     <div class="row" style="margin-top:10px">
@@ -192,7 +195,7 @@
   <section class="card" id="games">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Games</h2>
       <button id="patternBtn" disabled>Find patterns across games</button></div>
-    <table class="games"><thead><tr><th>#</th><th>Game</th><th>You</th><th>Result</th><th>Accuracy</th><th>Mistakes / Blunders</th></tr></thead><tbody id="gameRows"></tbody></table>
+    <table class="games"><thead><tr><th>#</th><th>Game</th><th>You</th><th>Result</th><th>Accuracy</th><th title="Mistakes / blunders">M / B</th></tr></thead><tbody id="gameRows"></tbody></table>
   </section>
 
   <section class="card" id="patterns"></section>
@@ -222,8 +225,19 @@
 
   <section class="card" id="privacy" style="margin-top:16px">
     <h2>Privacy and how it works</h2>
-    <p class="muted" style="margin:0">Games are fetched from chess.com or Lichess's public data and analysed by Stockfish running in this page, on your device; nothing is uploaded to us, and there is no account or tracking. If you add an Anthropic API key, it stays in this browser and is sent only to Anthropic with the engine's facts about the game you ask about. You can remove it at any time. Share links contain the game's moves, not your key. Open source: <a href="https://github.com/pushkarc20/chess-coach" target="_blank" rel="noopener">github.com/pushkarc20/chess-coach</a>.</p>
+    <p class="muted" style="margin:0 0 8px">Games come from chess.com's or Lichess's public data and are analysed by Stockfish running in this page, on your device. Nothing is uploaded and there is no account.</p>
+    <p class="muted" style="margin:0 0 8px" id="privFree" hidden><b>Coach reviews:</b> the free coach sends the engine's facts about the game you ask about (moves, evaluations, mistakes) through a small relay to Anthropic's Claude. To enforce the daily limit, the relay keeps a one-way hash of your IP address and the date for two days; nothing else is stored. If you add your own Anthropic key instead, it stays in this browser and goes only to Anthropic.</p>
+    <p class="muted" style="margin:0 0 8px" id="privKey">If you add your own Anthropic API key for coach reviews, it stays in this browser and goes only to Anthropic, with the engine's facts about the game you ask about.</p>
+    <p class="muted" style="margin:0 0 8px">Share links contain the game's moves, never a key.</p>
+    <p class="muted" style="margin:0" id="privCount" hidden>Visits and button use (for example "sample opened" or "review written") are counted with GoatCounter, which uses no cookies and collects no personal data.</p>
   </section>
+
+  <footer class="card" style="margin-top:16px" id="about">
+    <h2>About</h2>
+    <p style="margin:0 0 8px">Built by <b>Pushkar Choudhary</b>, a product manager, with Claude (Anthropic's AI) as the engineer: an experiment in what a PM can build and ship with AI. Open source on <a href="https://github.com/pushkarc20/chess-coach" target="_blank" rel="noopener">GitHub</a>.</p>
+    <p style="margin:0 0 8px">Feedback is very welcome: <a data-linkedin hidden target="_blank" rel="noopener">message me on LinkedIn</a>.</p>
+    <p class="muted" style="margin:0">Not affiliated with Chess.com or Lichess. Game data comes from their public APIs. Engine: Stockfish.js (GPL-3.0).</p>
+  </footer>
 </main>
 <div id="print"></div>
 <div class="toast" id="toast"></div>
@@ -233,7 +247,16 @@ import { Engine } from "./js/engine.js";
 import { splitPgn, analyseGame, gameHeaders } from "./js/analysis.js";
 import { aggregate } from "./js/patterns.js";
 import { chesscomGames, lichessGames } from "./js/sources.js";
-import { MODELS, GAME_SCHEMA, PATTERN_SCHEMA, buildGamePrompt, buildPatternPrompt, callClaude, demoReview, demoPatterns } from "./js/coach.js";
+import { MODELS, GAME_SCHEMA, PATTERN_SCHEMA, buildGamePrompt, buildPatternPrompt, callClaude, callRelay, relayStatus, demoReview, demoPatterns } from "./js/coach.js";
+import { CONFIG } from "./js/config.js";
+
+// ---------- cookie-free counting (GoatCounter): visits and which features get used, nothing personal ----------
+if (CONFIG.GOATCOUNTER_CODE) {
+  const gc = document.createElement("script");
+  gc.async = true; gc.src = "https://gc.zgo.at/count.js"; gc.dataset.goatcounter = `https://${CONFIG.GOATCOUNTER_CODE}.goatcounter.com/count`;
+  document.head.appendChild(gc);
+}
+const track = name => { try { window.goatcounter?.count?.({ path: `event/${name}`, title: name, event: true }); } catch {} };
 
 const $ = s => document.querySelector(s);
 // Piece images: Cburnett set (Colin M.L. Burnett), used under the BSD license — see pieces/LICENSE.md
@@ -268,6 +291,11 @@ $("#file").onchange = async e => { const f = e.target.files[0]; if (f) $("#pgn")
 $("#sample").onclick = loadSamples;
 $("#heroSample").onclick = loadSamples;
 $("#heroOwn").onclick = () => { $("#input").scrollIntoView({ behavior: "smooth" }); $("#ccUser").focus(); };
+document.querySelectorAll("[data-famous]").forEach(b => b.onclick = () => {
+  const [src, user] = b.dataset.famous.split(":");
+  $("#ccSource").value = src; $("#ccSource").onchange(); $("#ccUser").value = user; $("#ccCount").value = "2"; $("#ccClass").value = "";
+  track("famous-player"); fetchChessCom();
+});
 $("#go").onclick = analyseAll;
 $("#ccGo").onclick = fetchChessCom;
 // Lichess has a Classical category and calls daily games "Correspondence"; chess.com has neither name.
@@ -301,6 +329,7 @@ async function fetchChessCom() {
   try {
     const cls = $("#ccClass").value, opts = { count: +$("#ccCount").value, timeClasses: cls ? [cls] : null };
     const found = source === "lichess" ? await lichessGames(username, opts) : await chesscomGames(username, opts);
+    track(`fetch-${source}`);
     const games = [];
     for (const g of found) { try { const [p] = splitPgn(g.pgn); if (p.moves.length) games.push(asGame(p, g)); } catch { /* skip unreadable */ } }
     if (!games.length) throw new Error("No standard chess games found for those filters.");
@@ -333,6 +362,7 @@ async function runGames(games) {
           const what = stage === "positions" ? `position ${done} of ${total}` : `double-checking possible mistakes (${done})`;
           $("#progress").innerHTML = `<span class="spinner"></span> ${label} — ${what} · ${Math.round((Date.now() - t0) / 1000)}s`;
         } });
+      track("game-analysed");
     } catch (e) { S.analyses[i] = { error: e.message }; }
     renderRows();
     if (i === 0 && !S.analyses[0].error) openGame(0);
@@ -343,7 +373,7 @@ async function runGames(games) {
 
 // ---------- instant samples: analysed ahead of time, shown without waiting ----------
 async function loadSamples() {
-  $("#err").textContent = "";
+  $("#err").textContent = ""; track("sample-opened");
   try {
     const data = await (await fetch("samples/samples.json")).json();
     S.games = data.games; S.analyses = data.analyses; S.reviews = { ...(data.reviews || {}) }; S.cur = -1;
@@ -371,7 +401,7 @@ function renderRows() {
     if (!a) return `<tr><td>${i + 1}</td><td>${name}</td><td colspan="4" class="muted">waiting…</td></tr>`;
     if (a.error) return `<tr><td>${i + 1}</td><td>${name}</td><td colspan="4" class="err">${esc(a.error)}</td></tr>`;
     const s = a.summary[a.player_color];
-    return `<tr data-i="${i}" class="${i === S.cur ? "sel" : ""}"><td>${i + 1}</td><td>${name}<div class="muted">${[g.source === "lichess" && g.time_class === "daily" ? "correspondence" : g.time_class, h.date, h.opening].filter(Boolean).map(esc).join(" · ")}</div></td>
+    return `<tr data-i="${i}" class="${i === S.cur ? "sel" : ""}"><td>${i + 1}</td><td>${name}<div class="muted">${[g.source === "lichess" && g.time_class === "daily" ? "correspondence" : g.time_class, h.date && !h.date.includes("?") ? h.date : null, h.opening].filter(Boolean).map(esc).join(" · ")}</div></td>
       <td>${a.player_color}</td><td>${resultFor(a)}</td><td>${s.accuracy}%</td><td>${s.mistakes} / ${s.blunders}</td></tr>`;
   }).join("");
   document.querySelectorAll("#gameRows tr[data-i]").forEach(tr => tr.onclick = () => openGame(+tr.dataset.i));
@@ -510,15 +540,21 @@ function renderGraph() {
 }
 
 // ---------- coach ----------
+let freeLeft = null;  // free coach reviews left today for this visitor (null = unknown)
+async function refreshFreeLeft() { if (CONFIG.RELAY_URL && !coachKey()) { freeLeft = await relayStatus(CONFIG.RELAY_URL); if (S.cur >= 0 && !S.reviews[S.cur]) renderCoach(); } }
 function keyPanel() {
   const k = coachKey();
   if (k) return `<div class="note">Using your Anthropic key (${esc(k.slice(0, 10))}…) with ${esc(MODELS[coachModel()] || coachModel())}. <button class="link" id="keyForget">Remove key</button></div>`;
-  return `<div class="keybox"><b style="font-size:14px">Optional: add your Anthropic API key for written coaching</b>
+  if (CONFIG.RELAY_URL) return `<details class="note" style="margin:8px 0"><summary>Have your own Anthropic API key? Use it instead</summary>${ownKeyForm()}</details>`;
+  return ownKeyForm();
+}
+function ownKeyForm() {
+  return `<div class="keybox"><b style="font-size:14px">${CONFIG.RELAY_URL ? "Use your own Anthropic API key" : "Optional: add your Anthropic API key for written coaching"}</b>
     <div class="row" style="margin-top:6px"><input type="password" id="keyIn" placeholder="sk-ant-..." autocomplete="off">
       <select id="modelIn">${Object.entries(MODELS).map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>
       <button id="keySave">Use key</button></div>
     <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="keyRemember"> Remember on this device</label>
-    <div class="note">Your key stays in this browser and is sent only to Anthropic. Each review costs a fraction of a cent on your own account (about 1,000 tokens). Get a key at console.anthropic.com. Without a key you get a simple engine-based summary.</div></div>`;
+    <div class="note">Your key stays in this browser and is sent only to Anthropic. Each review costs a fraction of a cent on your own account (about 3,000 tokens). Get a key at console.anthropic.com.${CONFIG.RELAY_URL ? "" : " Without a key you get a simple engine-based summary."}</div></div>`;
 }
 function wireKeyPanel() {
   $("#keySave") && ($("#keySave").onclick = () => {
@@ -531,10 +567,14 @@ function wireKeyPanel() {
 }
 function renderCoach() {
   const r = S.reviews[S.cur];
-  if (!r) { $("#coach").innerHTML = `<h2>Coach review</h2><p class="muted">Plain-language explanations of your key moments, pitched at your rating.</p>${keyPanel()}
-      <button class="primary" id="reviewBtn">Explain my mistakes</button>`; $("#reviewBtn").onclick = getReview; wireKeyPanel(); return; }
+  if (!r) {
+    const free = CONFIG.RELAY_URL && !coachKey();
+    const freeNote = free ? `<div class="note">Free: ${freeLeft == null ? "a few" : freeLeft} coach review${freeLeft === 1 ? "" : "s"} left today, written by Claude.</div>` : "";
+    $("#coach").innerHTML = `<h2>Coach review</h2><p class="muted">Plain-language explanations of your key moments, pitched at your rating.</p>
+      <button class="primary" id="reviewBtn">Explain my mistakes</button>${freeNote}${keyPanel()}`;
+    $("#reviewBtn").onclick = getReview; wireKeyPanel(); return; }
   if (r.loading) { $("#coach").innerHTML = `<h2>Coach review</h2><span class="spinner"></span> Your coach is looking at the game…`; return; }
-  if (r.error) { $("#coach").innerHTML = `<h2>Coach review</h2><div class="err">${esc(r.error)}</div>${keyPanel()}<button id="retryBtn">Try again</button>`;
+  if (r.error) { $("#coach").innerHTML = `<h2>Coach review</h2><div class="err">${esc(r.error)}</div><button id="retryBtn">Try again</button>${r.limit ? ownKeyForm() : keyPanel()}`;
     $("#retryBtn").onclick = () => { delete S.reviews[S.cur]; renderCoach(); }; wireKeyPanel(); return; }
   const a = S.analyses[S.cur], byPly = Object.fromEntries(a.moves.map(m => [m.ply, m]));
   const mom = (r.moments || []).map(x => { const m = byPly[x.ply]; return `<div class="moment">
@@ -544,18 +584,21 @@ function renderCoach() {
       `<li><button class="link" data-go="${g.ply}">move ${byPly[g.ply] ? esc(moveName(byPly[g.ply])) : g.ply}</button> — ${esc(g.note)}</li>`).join("")}</ul></div>` : "";
   $("#coach").innerHTML = `<h2>Coach review</h2><h3>${esc(r.headline)}</h3><p>${esc(r.story)}</p>${mom}${gifts}
     <div class="moment"><div class="t">What to practise</div><ul class="plain">${(r.practice || []).map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>
-    ${r._sample ? `<div class="muted">Sample review, written by Claude (${esc(r._usage?.model || "")}) for a ~1050-rated player. Add your own key to get reviews of your games.</div>`
+    ${r._sample ? `<div class="muted">Sample review, written by Claude (${esc(r._usage?.model || "")}) for a ~1050-rated player. ${CONFIG.RELAY_URL ? "Try it on your own games: a few free reviews a day are included." : "Add your own key to get reviews of your games."}</div>`
+      : r._free ? `<div class="muted">Written by Claude (${esc(r._usage?.model || "")}) through the free coach · ${freeLeft ?? 0} free review${freeLeft === 1 ? "" : "s"} left today</div>`
       : r._usage ? `<div class="muted">${esc(r._usage.model)} · ${r._usage.input_tokens + r._usage.output_tokens} tokens</div>` : ""}
     ${r._demo ? keyPanel() + `<button id="redoBtn">Explain again</button>` : ""}`;
   if ($("#redoBtn")) $("#redoBtn").onclick = () => { delete S.reviews[S.cur]; getReview(); };
   wireKeyPanel();
 }
 async function getReview() {
-  const i = S.cur, a = S.analyses[i], key = coachKey();
-  if (!key) { S.reviews[i] = demoReview(a); renderCoach(); return; }
+  const i = S.cur, a = S.analyses[i], key = coachKey(), rating = +$("#rating").value || null;
+  if (!key && !CONFIG.RELAY_URL) { S.reviews[i] = demoReview(a); track("review-demo"); renderCoach(); return; }
   S.reviews[i] = { loading: true }; renderCoach();
-  try { S.reviews[i] = await callClaude({ apiKey: key, model: coachModel(), schema: GAME_SCHEMA, prompt: buildGamePrompt(a, +$("#rating").value || null) }); }
-  catch (e) { S.reviews[i] = { error: e.message }; }
+  try {
+    if (key) { S.reviews[i] = await callClaude({ apiKey: key, model: coachModel(), schema: GAME_SCHEMA, prompt: buildGamePrompt(a, rating) }); track("review-own-key"); }
+    else { const out = await callRelay({ url: CONFIG.RELAY_URL, kind: "game", payload: { analysis: a }, rating }); S.reviews[i] = out.review; freeLeft = out.left; track("review-free"); }
+  } catch (e) { S.reviews[i] = { error: e.message, limit: e.left === 0 }; if (e.left === 0) freeLeft = 0; }
   if (S.cur === i) renderCoach();
 }
 
@@ -566,13 +609,21 @@ $("#patternBtn").onclick = async () => {
   el.innerHTML = `<h2>Patterns across ${done.length} games</h2><span class="spinner"></span> Looking for patterns…`;
   try {
     const s = aggregate(done), key = coachKey();
-    const r = done.length < 2 ? null : S.sampleReport ? S.sampleReport : key
-      ? await callClaude({ apiKey: key, model: coachModel(), schema: PATTERN_SCHEMA, prompt: buildPatternPrompt(s, +$("#rating").value || null), maxTokens: 5000 })
-      : demoPatterns(s);
+    const rating = +$("#rating").value || null;
+    let r = null, note = "";
+    if (done.length >= 2) {
+      if (S.sampleReport) r = S.sampleReport;
+      else if (key) r = await callClaude({ apiKey: key, model: coachModel(), schema: PATTERN_SCHEMA, prompt: buildPatternPrompt(s, rating), maxTokens: 5000 });
+      else if (CONFIG.RELAY_URL) {
+        try { const out = await callRelay({ url: CONFIG.RELAY_URL, kind: "patterns", payload: { stats: s }, rating }); r = out.review; freeLeft = out.left; }
+        catch (e) { note = e.message; r = demoPatterns(s); }
+      } else r = demoPatterns(s);
+    }
+    track("patterns");
     const maxT = Math.max(1, ...s.error_types.map(e => e.count));
     const phase = Object.entries(s.errors_by_phase).map(([p, v]) => `${p}: ${v.errors} errors in ${v.moves} moves`).join(" · ");
     el.innerHTML = `<h2>Patterns across ${s.games} games</h2>
-      ${r ? `<h3 style="margin:4px 0">${esc(r.headline)}</h3>` : ""}
+      ${note ? `<div class="err">${esc(note)}</div>` : ""}${r ? `<h3 style="margin:4px 0">${esc(r.headline)}</h3>` : ""}
       <p class="muted">Results: ${Object.entries(s.results).map(([k, v]) => `${v} ${v === 1 ? k : ({ loss: "losses", win: "wins", draw: "draws" }[k] || k)}`).join(", ")} ·
         ${s.per_game} mistakes+blunders per game · ${phase}${s.avg_first_blunder_move ? ` · first blunder around move ${s.avg_first_blunder_move}` : ""}
 </p>
@@ -618,7 +669,7 @@ async function shareUrl() {
   return `${location.origin}${location.pathname}#g=${code}`;
 }
 $("#shareBtn").onclick = async () => {
-  const url = await shareUrl();
+  const url = await shareUrl(); track("share-link");
   history.replaceState(null, "", url);
   try { await navigator.clipboard.writeText(url); toast("Link copied. It opens this game, analysed in the viewer's own browser."); }
   catch { toast("The share link is in your address bar. Copy it from there."); }
@@ -627,7 +678,7 @@ async function openSharedGame() {
   const m = location.hash.match(/^#g=([A-Za-z0-9_-]+)$/);
   if (!m) return false;
   try {
-    const d = await unpackShare(m[1]);
+    const d = await unpackShare(m[1]); track("shared-link-opened");
     const [p] = splitPgn(d.pgn);
     $("#color").value = d.me === "black" ? "black" : "white"; $("#user").value = "";
     if (d.r) $("#rating").value = d.r;
@@ -664,7 +715,7 @@ async function buildPrint() {
     <div class="foot">Analysed with Chess Coach (${esc(a.engine)}, depth ${a.depth}) · pushkarc20.github.io/chess-coach${review ? " · explanations by Claude" : ""}</div>`;
   await Promise.all([...document.querySelectorAll("#print img")].map(img => img.decode().catch(() => {})));
 }
-$("#pdfBtn").onclick = async () => { await buildPrint(); window.print(); };
+$("#pdfBtn").onclick = async () => { await buildPrint(); track("pdf-export"); window.print(); };
 window.__chessCoach = { buildPrint, shareUrl };  // used by the page's automated checks
 
 // ---------- links inside rendered text that jump to a move ----------
@@ -677,6 +728,11 @@ document.querySelectorAll("[data-nav]").forEach(b => b.onclick = () => {
   go({ start: 0, prev: S.ply - 1, next: S.ply + 1, end: n }[k]);
 });
 openSharedGame();
+refreshFreeLeft();
+// Privacy text matches what is switched on
+$("#privFree").hidden = !CONFIG.RELAY_URL; $("#privKey").hidden = !!CONFIG.RELAY_URL; $("#privCount").hidden = !CONFIG.GOATCOUNTER_CODE;
+// About footer links come from the config
+if (CONFIG.LINKEDIN_URL) document.querySelectorAll("[data-linkedin]").forEach(a => { a.href = CONFIG.LINKEDIN_URL; a.hidden = false; });
 window.addEventListener("hashchange", () => { if (!document.querySelector("#stop").offsetParent) openSharedGame(); });  // a share link opened in an already-open tab
 document.addEventListener("keydown", e => {
   if (S.cur < 0 || ["TEXTAREA", "INPUT", "SELECT"].includes(e.target.tagName)) return;
