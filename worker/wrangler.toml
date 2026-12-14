@@ -11,4 +11,7 @@ PER_IP_PER_DAY = "3"     # free reviews per visitor per day (game reviews and pa
 PER_DAY = "100"          # free reviews per day for everyone together
 
 # The secret ANTHROPIC_API_KEY is set with `npx wrangler secret put ANTHROPIC_API_KEY` (never in this file).
-# The KV namespace below is added by the setup step in worker/README.md.
+# KV namespace that holds the daily counters (created with `npx wrangler@4 kv namespace create USAGE`).
+[[kv_namespaces]]
+binding = "USAGE"
+id = "67b1ffad316b475996e8aee8b955811b"
