@@ -3,6 +3,8 @@
 name = "chess-coach-relay"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
+workers_dev = true      # serve on <name>.<subdomain>.workers.dev
+preview_urls = false    # no per-version preview addresses
 
 [vars]
 ALLOWED_ORIGINS = "https://pushkarc20.github.io,http://localhost:8080,http://localhost:8000"

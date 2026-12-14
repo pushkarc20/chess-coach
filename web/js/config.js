@@ -2,7 +2,7 @@
 export const CONFIG = {
   // Free coach relay (worker/). Set after `npx wrangler deploy` prints the address, e.g.
   // "https://chess-coach-relay.<your-subdomain>.workers.dev"
-  RELAY_URL: "",
+  RELAY_URL: "https://chess-coach-relay.telegram-capture-pushkar.workers.dev",
   // GoatCounter code for cookie-free counting of visits and button use, e.g. "chesscoach-pushkar"
   GOATCOUNTER_CODE: "chesscoach-pushkar",
   // Who built it (About footer)
