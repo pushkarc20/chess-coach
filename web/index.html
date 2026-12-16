@@ -231,7 +231,7 @@
     <p class="muted" style="margin:0 0 8px" id="privFree" hidden><b>Coach reviews:</b> the free coach sends the engine's facts about the game you ask about (moves, evaluations, mistakes) through a small relay to Anthropic's Claude. To enforce the daily limit, the relay keeps a one-way hash of your IP address and the date for two days; nothing else is stored. If you add your own Anthropic key instead, it stays in this browser and goes only to Anthropic.</p>
     <p class="muted" style="margin:0 0 8px" id="privKey">If you add your own Anthropic API key for coach reviews, it stays in this browser and goes only to Anthropic, with the engine's facts about the game you ask about.</p>
     <p class="muted" style="margin:0 0 8px">Share links contain the game's moves, never a key.</p>
-    <p class="muted" style="margin:0" id="privCount" hidden>Visits and button use (for example "sample opened" or "review written") are counted with <a href="https://www.goatcounter.com" target="_blank" rel="noopener">GoatCounter</a>, which uses no cookies and collects no personal data.</p>
+    <p class="muted" style="margin:0" id="privCount" hidden>Visits, button use (for example "sample opened" or "review written") and your 👍/👎 on reviews are counted with <a href="https://www.goatcounter.com" target="_blank" rel="noopener">GoatCounter</a>, which uses no cookies and collects no personal data.</p>
   </section>
 
   <footer class="card" style="margin-top:16px" id="about">
@@ -258,6 +258,23 @@ if (CONFIG.GOATCOUNTER_CODE) {
   gc.async = true; gc.src = "https://gc.zgo.at/count.js"; gc.dataset.goatcounter = `https://${CONFIG.GOATCOUNTER_CODE}.goatcounter.com/count`;
   document.head.appendChild(gc);
 }
+// "Was this useful?" on every Claude-written review and plan. Counted as GoatCounter events, e.g.
+// helpful-review-yes-free or helpful-plan-no-sample. No text, no game data, nothing personal.
+const fb = new Map(); let fbN = 0;   // id -> review/plan object; the vote is kept on the object
+const sourceOf = r => r._sample ? "sample" : r._free ? "free" : "ownkey";
+function helpful(kind, r) {
+  if (!r || r._demo || !CONFIG.GOATCOUNTER_CODE) return "";
+  if (r._vote) return `<div class="note helpful">Thanks for the feedback!${r._vote === "no" && CONFIG.LINKEDIN_URL ? ` If you have a minute, <a href="${esc(CONFIG.LINKEDIN_URL)}" target="_blank" rel="noopener">tell me what was missing</a>.` : ""}</div>`;
+  const id = r._fid ??= ++fbN; fb.set(id, r);
+  return `<div class="note helpful">Was this ${kind} useful?
+    <button class="link" data-helpful="${kind}|${id}|yes">👍 Yes</button> · <button class="link" data-helpful="${kind}|${id}|no">👎 Not really</button></div>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-helpful]"); if (!b) return;
+  const [kind, id, vote] = b.dataset.helpful.split("|"), r = fb.get(+id); if (!r) return;
+  r._vote = vote; track(`helpful-${kind}-${vote}-${sourceOf(r)}`);
+  b.closest(".helpful").outerHTML = helpful(kind, r);
+});
 const track = name => { try { window.goatcounter?.count?.({ path: `event/${name}`, title: name, event: true }); } catch {} };
 
 const $ = s => document.querySelector(s);
@@ -605,6 +622,7 @@ function renderCoach() {
     ${r._sample ? `<div class="muted">Sample review, written by Claude (${esc(r._usage?.model || "")}) for a ~1050-rated player. ${CONFIG.RELAY_URL ? "Try it on your own games: a few free reviews a day are included." : "Add your own key to get reviews of your games."}</div>`
       : r._free ? `<div class="muted">Written by Claude (${esc(r._usage?.model || "")}) through the free coach · ${freeLeft ?? 0} free review${freeLeft === 1 ? "" : "s"} left today · ${keyLink("use my own key")}</div>`
       : r._usage ? `<div class="muted">${esc(r._usage.model)} · ${r._usage.input_tokens + r._usage.output_tokens} tokens</div>` : ""}
+    ${helpful("review", r)}
     ${r._demo ? `<div class="note">${keyLink("Add your Anthropic key for a real review")}</div><button id="redoBtn">Explain again</button>` : ""}`;
   if ($("#redoBtn")) $("#redoBtn").onclick = () => { delete S.reviews[S.cur]; getReview(); };
 }
@@ -647,6 +665,7 @@ $("#patternBtn").onclick = async () => {
         ${(r.strengths || []).length ? `<div class="moment"><div class="t">Strengths</div><ul class="plain">${r.strengths.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         ${(r.practice_list || []).length ? `<div class="moment"><div class="t">This week</div><ul class="plain">${r.practice_list.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         ${r._sample ? `<div class="muted">Sample plan, written by Claude for a ~1050-rated player.</div>` : r._demo ? `<div class="note">${keyLink("Add your Anthropic key for a real plan")}</div>` : ""}
+        ${helpful("plan", r)}
         <div class="t" style="font-weight:600;margin:16px 0 4px">The numbers behind it</div>` : ""}
       <p class="muted">Results: ${Object.entries(s.results).map(([k, v]) => `${v} ${v === 1 ? k : ({ loss: "losses", win: "wins", draw: "draws" }[k] || k)}`).join(", ")} ·
         ${s.per_game} mistakes+blunders per game · ${phase}${s.avg_first_blunder_move ? ` · first blunder around move ${s.avg_first_blunder_move}` : ""}
