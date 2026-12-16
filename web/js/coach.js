@@ -124,7 +124,7 @@ export async function relayStatus(url, fetchImpl = fetch) {
 }
 
 // ---------- demo mode (no key): plain templates from the engine facts ----------
-const TAG_TEXT = { allowed_mate: "This allowed a forced checkmate.", hung_piece: "This left a piece where it could simply be taken.",
+export const TAG_TEXT = { allowed_mate: "This allowed a forced checkmate.", hung_piece: "This left a piece where it could simply be taken.",
   allowed_fork: "This allowed a fork (one piece attacking two of yours).", loses_material: "This loses material by force.",
   missed_mate: "You had a forced checkmate here.", missed_material_win: "You had a way to win material here." };
 

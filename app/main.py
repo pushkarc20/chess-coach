@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 
 from . import chesscom, coach, lichess
 from .engine import MIN_DEPTH, Engine, analyse_game, game_headers, split_pgn
+from .practice import build_puzzles
 from .patterns import aggregate
 
 MAX_PGN_BYTES = 300_000
@@ -231,6 +232,15 @@ def patterns(body: PatternsIn, request: Request):
         except Exception as e:
             raise HTTPException(502, f"Coach unavailable: {e}")
     return {"stats": stats, "report": report}
+
+
+@app.post("/api/puzzles")
+def puzzles(body: PatternsIn):
+    """Each mistake or blunder the player made becomes a puzzle: the position before it and the engine's best move.
+    Grade answers with app.practice.grade (compare the answer's evaluation with the best move's, same depth)."""
+    if not body.analyses:
+        raise HTTPException(400, "No games to build puzzles from.")
+    return {"puzzles": build_puzzles(body.analyses)}
 
 
 # The browser app's files (scripts, engine, pieces, samples). Mounted last so the API routes win.

@@ -60,6 +60,14 @@
 
   #viewer { display: none; margin-top: 16px; grid-template-columns: minmax(300px, 480px) 1fr; gap: 16px; align-items: start; }
   @media (max-width: 900px) { #viewer { grid-template-columns: 1fr; } }
+  .pz { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 800px) { .pz { grid-template-columns: 1fr; } }
+  #pzBoard .sq { cursor: pointer; }
+  .sq.sel::after { content: ""; position: absolute; inset: 0; background: rgba(21, 128, 61, .45); }
+  .sq.tgt::before { content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(21, 128, 61, .55); z-index: 2; pointer-events: none; }
+  .sq.tgt.cap::before { width: 86%; height: 86%; background: none; border: 4px solid rgba(21, 128, 61, .55); box-sizing: border-box; }
+  .pzmsg { border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+  .pzmsg.ok { background: #e7f6ea; } .pzmsg.bad { background: #fdecea; } .pzmsg.info { background: var(--hl, #f3f0e6); }
   .boardwrap { position: relative; width: 100%; aspect-ratio: 1; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 0 var(--line); }
   .board { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: 100%; height: 100%; }
   .sq { position: relative; display: flex; align-items: center; justify-content: center; user-select: none; }
@@ -195,12 +203,15 @@
 
   <section class="card" id="games">
     <div class="row" style="justify-content:space-between"><h2 style="margin:0">Games</h2>
-      <button id="patternBtn" disabled>Get my improvement plan</button></div>
+      <div class="row"><button id="practiceBtn" disabled title="Each mistake you made becomes a puzzle">Practise my mistakes</button>
+      <button id="patternBtn" disabled>Get my improvement plan</button></div></div>
     <div class="note" id="planTip">Tip: the improvement plan looks across all analysed games. It's more reliable with 10 or more (about 7 minutes in your browser). It counts as one coach review.</div>
     <table class="games"><thead><tr><th>#</th><th>Game</th><th>You</th><th>Result</th><th>Accuracy</th><th title="Mistakes / blunders">M / B</th></tr></thead><tbody id="gameRows"></tbody></table>
   </section>
 
   <section class="card" id="patterns"></section>
+
+  <section class="card" id="practice" style="display:none"></section>
 
   <section id="viewer">
     <div class="card">
@@ -246,10 +257,12 @@
 
 <script type="module">
 import { Engine } from "./js/engine.js";
-import { splitPgn, analyseGame, gameHeaders } from "./js/analysis.js";
+import { splitPgn, analyseGame, gameHeaders, evaluate } from "./js/analysis.js";
+import { Chess } from "./vendor/chess.js";
 import { aggregate } from "./js/patterns.js";
 import { chesscomGames, lichessGames } from "./js/sources.js";
-import { MODELS, GAME_SCHEMA, PATTERN_SCHEMA, buildGamePrompt, buildPatternPrompt, callClaude, callRelay, relayStatus, demoReview, demoPatterns, asPlan } from "./js/coach.js";
+import { buildPuzzles, hintFor, grade, winFor, newRound, record, roundScore } from "./js/practice.js";
+import { MODELS, GAME_SCHEMA, PATTERN_SCHEMA, buildGamePrompt, buildPatternPrompt, callClaude, callRelay, relayStatus, demoReview, demoPatterns, asPlan, TAG_TEXT } from "./js/coach.js";
 import { CONFIG } from "./js/config.js";
 
 // ---------- cookie-free counting (GoatCounter): visits and which features get used, nothing personal ----------
@@ -360,6 +373,7 @@ async function fetchChessCom() {
 }
 
 function busy(on) {
+  S.busy = on; updatePracticeBtn();
   ["#go", "#ccGo", "#sample", "#heroSample"].forEach(id => $(id).disabled = on);
   $("#stop").style.display = on ? "" : "none"; $("#stop").disabled = false;
 }
@@ -367,7 +381,7 @@ function busy(on) {
 async function runGames(games) {
   S.games = games; S.stop = false; S.sampleReport = null;
   S.analyses = []; S.reviews = {}; S.cur = -1;
-  $("#games").style.display = "block"; $("#patterns").style.display = "none"; $("#viewer").style.display = "none";
+  $("#games").style.display = "block"; $("#patterns").style.display = "none"; $("#viewer").style.display = "none"; $("#practice").style.display = "none";
   renderRows();
   const engine = await getEngine();
   for (let i = 0; i < S.games.length; i++) {
@@ -383,7 +397,7 @@ async function runGames(games) {
         } });
       track("game-analysed");
     } catch (e) { S.analyses[i] = { error: e.message }; }
-    renderRows();
+    renderRows(); updatePracticeBtn();
     if (i === 0 && !S.analyses[0].error) openGame(0);
   }
   $("#progress").textContent = `${S.stop ? "Stopped" : "Done"} — ${S.games.length} game${S.games.length !== 1 ? "s" : ""} analysed.`;
@@ -398,9 +412,9 @@ async function loadSamples() {
     S.games = data.games; S.analyses = data.analyses; S.reviews = { ...(data.reviews || {}) }; S.cur = -1;
     S.sampleReport = data.patterns_report || null;
     $("#user").value = "demo_player";
-    $("#games").style.display = "block"; $("#patterns").style.display = "none";
+    $("#games").style.display = "block"; $("#patterns").style.display = "none"; $("#practice").style.display = "none";
     $("#progress").textContent = "Sample games, analysed ahead of time. Try your own above.";
-    $("#patternBtn").disabled = false;
+    $("#patternBtn").disabled = false; updatePracticeBtn();
     renderRows(); openGame(data.open ?? 0);
   } catch { $("#err").textContent = "Couldn't load the sample games."; }
 }
@@ -475,7 +489,7 @@ function squaresHTML(fen, flip, hl = []) {
   let html = "";
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
     const f = flip ? 7 - x : x, r = flip ? y : 7 - y, name = String.fromCharCode(97 + f) + (r + 1), p = grid[r][f];
-    html += `<div class="sq ${(f + r) % 2 === 0 ? "d" : "l"} ${hl.includes(name) ? "hl" : ""}">`
+    html += `<div class="sq ${(f + r) % 2 === 0 ? "d" : "l"} ${hl.includes(name) ? "hl" : ""}" data-sq="${name}">`
       + (y === 7 ? `<span class="coord f">${String.fromCharCode(97 + f)}</span>` : "")
       + (x === 0 ? `<span class="coord r">${r + 1}</span>` : "")
       + (p ? `<img class="pc" src="${pieceImg(p)}" alt="${p}">` : "") + `</div>`;
@@ -666,6 +680,7 @@ $("#patternBtn").onclick = async () => {
         ${(r.practice_list || []).length ? `<div class="moment"><div class="t">This week</div><ul class="plain">${r.practice_list.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
         ${r._sample ? `<div class="muted">Sample plan, written by Claude for a ~1050-rated player.</div>` : r._demo ? `<div class="note">${keyLink("Add your Anthropic key for a real plan")}</div>` : ""}
         ${helpful("plan", r)}
+        ${buildPuzzles(S.analyses).length ? `<div class="row" style="margin-top:8px"><button class="primary" data-practice>Practise these mistakes now (${buildPuzzles(S.analyses).length} puzzles)</button></div>` : ""}
         <div class="t" style="font-weight:600;margin:16px 0 4px">The numbers behind it</div>` : ""}
       <p class="muted">Results: ${Object.entries(s.results).map(([k, v]) => `${v} ${v === 1 ? k : ({ loss: "losses", win: "wins", draw: "draws" }[k] || k)}`).join(", ")} ·
         ${s.per_game} mistakes+blunders per game · ${phase}${s.avg_first_blunder_move ? ` · first blunder around move ${s.avg_first_blunder_move}` : ""}
@@ -694,6 +709,126 @@ function clockSection(c) {
 }
 
 // ---------- share link: the game's moves, compressed into the link (no server, no key) ----------
+// ---------- practise your own mistakes: each mistake or blunder becomes a puzzle ----------
+const P = { puzzles: [], round: null, cur: null };
+function updatePracticeBtn() {
+  const n = buildPuzzles(S.analyses).length, b = $("#practiceBtn");
+  b.disabled = !n || !!S.busy; b.textContent = n ? `Practise my mistakes (${n})` : "Practise my mistakes";
+}
+function startPractice(from = 0) {
+  P.puzzles = buildPuzzles(S.analyses); if (!P.puzzles.length) return;
+  P.round = newRound(P.puzzles, from); track("practice-start");
+  $("#practice").style.display = "block"; nextPuzzle();
+  $("#practice").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+document.addEventListener("click", e => { if (e.target.closest("[data-practice]")) startPractice(); });
+$("#practiceBtn").onclick = () => startPractice();
+
+function nextPuzzle() {
+  const R = P.round;
+  if (R.i >= R.queue.length) return roundEnd();
+  const p = P.puzzles.find(x => x.id === R.queue[R.i]);
+  P.cur = { p, fen: p.fen, tries: 0, sel: null, done: false, hint: false, hl: [], msg: null, arrows: "", explain: "" };
+  renderPuzzle();
+}
+function opponentOf(gi) { const a = S.analyses[gi], h = a?.headers || {}; return a?.player_color === "white" ? h.black : h.white; }
+const moveLabel = p => `${p.move_number}${p.side === "white" ? "." : "…"} ${p.played_san}`;
+
+function renderPuzzle() {
+  const c = P.cur, p = c.p, R = P.round, k = R.i + 1, n = R.queue.length, retry = R.i >= R.total;
+  const opp = opponentOf(p.game);
+  $("#practice").innerHTML = `<h2>Practise your mistakes</h2>
+    <div class="pz"><div><div class="boardwrap"><div class="board" id="pzBoard"></div><svg class="arrows" id="pzArrows" viewBox="0 0 8 8"></svg></div></div>
+    <div><div class="muted">Puzzle ${k} of ${n}${retry ? " · second try" : ""} · game ${p.game + 1}${opp ? ` vs ${esc(opp)}` : ""}, ${esc(p.phase || "")}</div>
+      <h3 style="margin:6px 0">${p.side === "white" ? "White" : "Black"} to move. Find a better move.</h3>
+      <p class="muted" style="margin:0">In the game you played <b>${esc(moveLabel(p))}</b> here, a ${esc(p.label)}. Click a piece, then the square to move it to.</p>
+      ${c.hint && !c.done ? `<div class="pzmsg info"><b>Hint:</b> ${esc(hintFor(p))}</div>` : ""}
+      ${c.msg ? `<div class="pzmsg ${c.msg.kind}">${c.msg.html}</div>` : ""}
+      ${c.explain}
+      <div class="row" style="margin-top:10px">
+        ${c.done ? `<button class="primary" id="pzNext">${R.i + 1 < R.queue.length ? "Next puzzle" : "See my score"}</button>`
+          : `${c.hint ? "" : `<button id="pzHint">Hint</button>`}<button id="pzShow">Show the answer</button><button class="link" id="pzSkip">Skip</button>`}
+      </div>
+      <div class="note">Puzzles come from your own analysed games, worst mistakes first. Stockfish checks every answer.</div></div></div>`;
+  drawPz();
+  $("#pzBoard").onclick = e => { const sq = e.target.closest("[data-sq]")?.dataset.sq; if (sq) clickSquare(sq); };
+  if ($("#pzHint")) $("#pzHint").onclick = () => { c.hint = true; track("practice-hint"); renderPuzzle(); };
+  if ($("#pzShow")) $("#pzShow").onclick = () => finish(false, null);
+  if ($("#pzSkip")) $("#pzSkip").onclick = () => { record(P.round, p.id, false); P.round.i++; nextPuzzle(); };
+  if ($("#pzNext")) $("#pzNext").onclick = () => { P.round.i++; nextPuzzle(); };
+}
+function drawPz() {
+  const c = P.cur, flip = c.p.side === "black";
+  $("#pzBoard").innerHTML = squaresHTML(c.fen, flip, c.hl);
+  if (c.sel) {
+    $(`#pzBoard [data-sq="${c.sel}"]`)?.classList.add("sel");
+    for (const m of new Chess(c.fen).moves({ square: c.sel, verbose: true }))
+      $(`#pzBoard [data-sq="${m.to}"]`)?.classList.add("tgt", ...(m.captured ? ["cap"] : []));
+  }
+  $("#pzArrows").innerHTML = c.arrows;
+}
+function clickSquare(sq) {
+  const c = P.cur; if (c.done || c.checking) return;
+  const ch = new Chess(c.p.fen), piece = ch.get(sq), mine = piece && piece.color === c.p.side[0];
+  if (c.sel && c.sel !== sq) {
+    const m = ch.moves({ square: c.sel, verbose: true }).find(x => x.to === sq);
+    if (m) return answer(m.from + m.to + (m.promotion ? "q" : ""));
+  }
+  c.sel = mine && c.sel !== sq ? sq : null; c.fen = c.p.fen; c.hl = []; drawPz();
+}
+async function answer(uci) {
+  const c = P.cur, p = c.p, ch = new Chess(p.fen);
+  const mv = ch.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
+  c.sel = null; c.fen = ch.fen(); c.hl = [uci.slice(0, 2), uci.slice(2, 4)]; drawPz();
+  let g = grade(p, uci);
+  if (g.verdict === "needs_eval") {
+    if (S.busy) { c.msg = { kind: "info", html: "Stockfish is busy analysing your games, so it can't check this move yet. Try the engine's idea later, or ask for the answer." }; c.fen = p.fen; c.hl = []; return renderPuzzle(); }
+    c.checking = true; c.msg = { kind: "info", html: `<span class="spinner"></span> Checking ${esc(mv.san)} with Stockfish…` }; renderPuzzle();
+    try {
+      const engine = await getEngine(), bestCh = new Chess(p.fen); bestCh.move({ from: p.best_uci.slice(0, 2), to: p.best_uci.slice(2, 4), promotion: p.best_uci[4] || undefined });
+      const eb = await evaluate(engine, bestCh.fen(), 14, 800), em = await evaluate(engine, ch.fen(), 14, 800);
+      g = grade(p, uci, winFor(p.side, eb.winWhite), winFor(p.side, em.winWhite));
+    } catch (e) { c.checking = false; c.msg = { kind: "bad", html: esc(e.message) }; c.fen = p.fen; c.hl = []; return renderPuzzle(); }
+    c.checking = false;
+  }
+  if (g.verdict === "best") return finish(true, `<b>Correct!</b> ${esc(mv.san)} is the engine's top move.`);
+  if (g.verdict === "good") return finish(true, `<b>Good move!</b> ${esc(mv.san)} keeps almost all of your chances. The engine's top choice was ${esc(p.best_san)}.`);
+  c.tries++; if (c.tries >= 2) c.hint = true;
+  c.msg = { kind: "bad", html: g.verdict === "played"
+    ? `That's the move you played in the game. Try something else.`
+    : `<b>Not quite.</b> ${esc(mv.san)} is clearly weaker than the best move (about ${Math.round(g.loss)}% less chance to win). Try again.` };
+  c.fen = p.fen; c.hl = []; renderPuzzle();
+}
+function finish(solved, html) {
+  const c = P.cur, p = c.p, firstTry = solved && c.tries === 0 && !c.hint;
+  record(P.round, p.id, firstTry); c.done = true; track(solved ? "practice-solved" : "practice-answer-shown");
+  c.msg = { kind: solved ? "ok" : "info", html: html || `The best move was <b>${esc(p.best_san)}</b>.` };
+  c.arrows = arrowsSVG({ label: p.label, uci: p.played_uci, best_uci: p.best_uci }, p.side === "black", "pz");
+  c.fen = p.fen; c.hl = [];   // back to the puzzle position: your game move in red, the best move in green
+  c.explain = explainPuzzle(p); renderPuzzle();
+}
+// The explanation: the coach review's words for this moment if there is one, otherwise the engine facts.
+function explainPuzzle(p) {
+  const mom = (S.reviews[p.game]?.moments || []).find(m => m.ply === p.ply);
+  if (mom && !S.reviews[p.game]._demo) return `<div class="moment"><p>${esc(mom.better)}</p>${mom.habit ? `<p class="habit"><b>Habit:</b> ${esc(mom.habit)}</p>` : ""}</div>`;
+  const f = p.facts || {}, bad = (f.tags || []).map(t => TAG_TEXT[t]).filter(Boolean).join(" ");
+  return `<div class="moment">${(f.best_line || []).length ? `<p><b>Engine line:</b> ${esc(f.best_line.slice(0, 5).join(" "))}</p>` : ""}
+    <p><b>Your game move ${esc(p.played_san)}:</b> ${esc(bad || "it made your position clearly worse.")}${(f.refutation || []).length ? ` Your opponent's best answer was ${esc(f.refutation[0])}.` : ""}</p></div>`;
+}
+function roundEnd() {
+  const R = P.round, sc = roundScore(R), more = P.puzzles.length - R.next;
+  track("practice-finished");
+  const missed = Object.entries(R.results).filter(([, ok]) => !ok).map(([id]) => P.puzzles.find(x => x.id === id));
+  $("#practice").innerHTML = `<h2>Practise your mistakes</h2>
+    <h3 style="margin:4px 0">You solved ${sc.solved} of ${sc.total} on the first try.</h3>
+    ${missed.length ? `<p class="muted">Worth another look: ${missed.map(p => `${esc(moveLabel(p))} (game ${p.game + 1})`).join(", ")}. The same blind spots tend to come back in new games.</p>`
+      : `<p class="muted">Every one on the first try. Analyse more games to find new ones.</p>`}
+    <div class="row">${more > 0 ? `<button class="primary" id="pzMore">Next ${Math.min(more, 10)} mistakes</button>` : ""}
+      <button id="pzAgain">Practise ${more > 0 ? "these" : "them"} again</button></div>`;
+  if ($("#pzMore")) $("#pzMore").onclick = () => startPractice(R.next);
+  $("#pzAgain").onclick = () => startPractice(R.next - 10 >= 0 ? R.next - 10 : 0);
+}
+
 const b64url = buf => { let bin = ""; new Uint8Array(buf).forEach(b => bin += String.fromCharCode(b)); return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const unb64url = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 async function packShare(obj) {
