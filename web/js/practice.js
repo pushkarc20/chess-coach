@@ -18,7 +18,7 @@ export function buildPuzzles(analyses) {
         id: `${gi}:${m.ply}`, game: gi, ply: m.ply, fen: m.fen_before, side: m.color,
         move_number: m.move_number, played_san: m.san, played_uci: m.uci, label: m.label,
         best_san: m.best_san, best_uci: m.best_uci, win_loss: m.win_loss, phase: m.phase,
-        facts: m.facts || null,
+        facts: m.facts || null, key: puzzleKey(m.fen_before, m.uci),
       });
     }
   });
@@ -66,3 +66,38 @@ export function record(round, id, firstTry) {
   if (!firstTry && !round.retried.has(id)) { round.retried.add(id); round.queue.push(id); }
 }
 export const roundScore = r => ({ solved: Object.values(r.results).filter(Boolean).length, total: Object.keys(r.results).length });
+
+// ---------- saved puzzles: missed ones come back after 1, 3, 7, 14 and 30 days ----------
+// Kept on the visitor's device only (localStorage). A puzzle is known by its position and the
+// move played, so the same mistake is one puzzle however often the game is analysed.
+export const INTERVALS = [1, 3, 7, 14, 30];
+export const MAX_SAVED = 100;
+export const puzzleKey = (fen, uci) => `${fen.split(" ").slice(0, 4).join(" ")}|${uci}`;
+export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export function addDays(day, n) { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return today(d); }
+
+// Only what a later visit needs to show the puzzle and explain it.
+export function slim(p, extra = {}) {
+  const { fen, side, move_number, played_san, played_uci, label, best_san, best_uci, win_loss, phase, facts, key } = p;
+  return { key, fen, side, move_number, played_san, played_uci, label, best_san, best_uci, win_loss, phase,
+    facts: facts && { tags: facts.tags || [], mate_in: facts.mate_in ?? null, best_line: (facts.best_line || []).slice(0, 5), refutation: (facts.refutation || []).slice(0, 3) },
+    ...extra };
+}
+
+// Update the saved list after a first attempt at a puzzle.
+//  missed (wrong, hint, skipped or answer shown) -> saved, back tomorrow
+//  solved first try -> if saved, it moves up a box; after the last box it is learned and dropped
+export function schedule(saved, p, firstTry, day = today()) {
+  const list = saved.filter(x => x.key !== p.key), was = saved.find(x => x.key === p.key);
+  if (firstTry) {
+    if (!was) return saved;
+    const box = (was.box || 0) + 1;
+    if (box >= INTERVALS.length) return list;
+    return [...list, { ...was, box, due: addDays(day, INTERVALS[box]), seen: (was.seen || 0) + 1 }];
+  }
+  const entry = was ? { ...was, box: 0, due: addDays(day, INTERVALS[0]), seen: (was.seen || 0) + 1 }
+    : { ...slim(p, { title: p.title || null, coach: p.coach || null }), box: 0, due: addDays(day, INTERVALS[0]), added: day, seen: 1 };
+  return [...list, entry].slice(-MAX_SAVED);
+}
+export const duePuzzles = (saved, day = today()) => saved.filter(x => x.due <= day).sort((a, b) => a.due.localeCompare(b.due) || b.win_loss - a.win_loss);
+export const nextDue = saved => saved.map(x => x.due).sort()[0] || null;

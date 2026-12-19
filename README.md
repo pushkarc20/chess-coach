@@ -25,6 +25,9 @@ Lichess, type a username, or open a sample review instantly. No account, nothing
 - **Coach review** (Claude): the game's main lesson, each key moment in plain language, a thinking
   habit, chances your opponent gave you, and what to practise.
 - **Practise your mistakes**: every mistake or blunder you made becomes a puzzle (the position before it; find a better move). Hints come from the engine facts, Stockfish checks each answer, and missed ones come back at the end of the round.
+- **Saved puzzles**: ones you miss are kept in your browser and come back after 1, 3, 7, 14 and 30 days while you keep solving them ("puzzles due for review" on the start page, no re-analysis needed).
+- **Progress over time**: each improvement plan saves a small snapshot (accuracy, mistakes and blunders per game, errors per 100 moves by phase, score) in your browser; the next plan shows what changed.
+- **Opening report**: results for each opening and colour, opening errors per game, and your first mistake in it, with a move you got wrong in more than one game shown first, plus the engine's better move.
 - **Improvement plan across games**: errors by phase and type, results by opening, and 3 ranked ideas (why, what to practise, what to watch for in your next games). It says how much to trust it: analyse 10+ games for a solid plan.
 - **How you use your clock**: think time by phase, how often fast vs. slow moves go wrong,
   time-trouble errors, games lost on time.

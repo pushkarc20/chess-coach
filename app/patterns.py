@@ -150,3 +150,52 @@ def aggregate(analyses: list[dict]) -> dict:
               "avg_accuracy": round(sum(v["accuracy"]) / len(v["accuracy"]), 1)} for k, v in by_opening.items()],
             key=lambda r: -r["games"])[:8],
     }
+
+
+def _opening_name(a: dict) -> str:
+    op = a["headers"].get("opening") or a["headers"].get("eco") or "Unknown opening"
+    return " ".join(op.split()[:4])
+
+
+def opening_report(analyses: list[dict]) -> list[dict]:
+    """For each opening and colour: results, opening-phase errors per game and the player's first mistake in it
+    (a repeated one first, with the engine's better move). Kept in step with openingReport() in web/js/patterns.js."""
+    errs = ("mistake", "blunder")
+    groups: dict[tuple, dict] = {}
+    for a in analyses:
+        if not a or a.get("error") or not a.get("moves"):
+            continue
+        me = a["player_color"]
+        pts = _points(a)
+        g = groups.setdefault((_opening_name(a), me), {"opening": _opening_name(a), "color": me, "games": 0, "wins": 0,
+                                                       "draws": 0, "losses": 0, "opening_errors": 0, "first": []})
+        g["games"] += 1
+        if pts == 1:
+            g["wins"] += 1
+        elif pts == 0.5:
+            g["draws"] += 1
+        elif pts == 0:
+            g["losses"] += 1
+        mine = [m for m in a["moves"] if m["color"] == me]
+        g["opening_errors"] += sum(1 for m in mine if m["phase"] == "opening" and m["label"] in errs)
+        f = next((m for m in mine if m["label"] in errs), None)
+        if f:
+            g["first"].append({"ply": f["ply"], "move_number": f["move_number"], "san": f["san"], "label": f["label"],
+                               "best_san": f["best_san"], "phase": f["phase"]})
+    out = []
+    for g in groups.values():
+        counts = Counter((f["ply"], f["san"]) for f in g["first"])
+        repeated = sorted((f for f in g["first"] if counts[(f["ply"], f["san"])] > 1), key=lambda f: f["ply"])
+        earliest = sorted(g["first"], key=lambda f: f["ply"])
+        scored = g["wins"] + g["draws"] + g["losses"]
+        out.append({
+            "opening": g["opening"], "color": g["color"], "games": g["games"],
+            "wins": g["wins"], "draws": g["draws"], "losses": g["losses"],
+            "score_pct": round(100 * (g["wins"] + g["draws"] / 2) / scored) if scored else None,
+            "opening_errors_per_game": round(g["opening_errors"] / g["games"], 1),
+            "avg_first_mistake_move": round(sum(f["move_number"] for f in g["first"]) / len(g["first"]), 1) if g["first"] else None,
+            "repeated_mistake": {**repeated[0], "games": counts[(repeated[0]["ply"], repeated[0]["san"])]} if repeated else None,
+            "earliest_mistake": earliest[0] if earliest else None,
+        })
+    out.sort(key=lambda r: (-r["games"], r["score_pct"] if r["score_pct"] is not None else 101, r["opening"]))
+    return out[:8]

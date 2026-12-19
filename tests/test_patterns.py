@@ -46,3 +46,20 @@ def test_daily_and_clockless_games_are_skipped():
 def test_win_on_time_is_not_lost_on_time():
     g = game([mv(1, "white", clock=5, spent=1)], result="1-0", termination="me won on time")
     assert clock_stats([g])["lost_on_time"] == 0
+
+
+def test_opening_report_matches_browser_rules():
+    import copy
+    import json
+    from pathlib import Path
+
+    from app.patterns import opening_report
+
+    samples = json.loads((Path(__file__).parent.parent / "web" / "samples" / "samples.json").read_text())
+    rep = opening_report(samples["analyses"])
+    italian = next(r for r in rep if r["opening"].startswith("Italian"))
+    assert italian["losses"] == 1 and italian["earliest_mistake"]["san"] == "Nxe5"
+    assert italian["earliest_mistake"]["best_san"] == "Nxd4"
+    twice = [samples["analyses"][1], copy.deepcopy(samples["analyses"][1])]
+    r = opening_report(twice)[0]
+    assert r["games"] == 2 and r["repeated_mistake"]["san"] == "Nxe5" and r["repeated_mistake"]["games"] == 2

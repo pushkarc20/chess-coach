@@ -105,3 +105,34 @@ export function aggregate(analyses) {
       avg_accuracy: round1(v.accuracy.reduce((x, y) => x + y, 0) / v.accuracy.length) })).sort((a, b) => b.games - a.games).slice(0, 8),
   };
 }
+
+// Opening report: for each opening and colour, results, how many errors come in the opening phase,
+// and the player's first mistake in it (repeated mistakes first, with the engine's better move).
+// Kept in step with opening_report() in app/patterns.py.
+export const openingName = a => (a.headers.opening || a.headers.eco || "Unknown opening").split(/\s+/).slice(0, 4).join(" ");
+export function openingReport(analyses) {
+  const groups = {};
+  for (const a of analyses) {
+    if (!a || a.error || !a.moves) continue;
+    const me = a.player_color, key = `${openingName(a)}|${me}`, pts = points(a);
+    const g = groups[key] ??= { opening: openingName(a), color: me, games: 0, wins: 0, draws: 0, losses: 0, opening_errors: 0, first: [] };
+    g.games++; if (pts === 1) g.wins++; else if (pts === 0.5) g.draws++; else if (pts === 0) g.losses++;
+    const mine = a.moves.filter(m => m.color === me);
+    g.opening_errors += mine.filter(m => m.phase === "opening" && ERR.includes(m.label)).length;
+    const f = mine.find(m => ERR.includes(m.label));
+    if (f) g.first.push({ ply: f.ply, move_number: f.move_number, san: f.san, label: f.label, best_san: f.best_san, phase: f.phase });
+  }
+  return Object.values(groups).map(g => {
+    const counts = {};
+    for (const f of g.first) { const k = `${f.ply}|${f.san}`; counts[k] = (counts[k] || 0) + 1; }
+    const repeated = g.first.filter(f => counts[`${f.ply}|${f.san}`] > 1).sort((x, y) => x.ply - y.ply)[0] || null;
+    const earliest = [...g.first].sort((x, y) => x.ply - y.ply)[0] || null;
+    const scored = g.wins + g.draws + g.losses;
+    return { opening: g.opening, color: g.color, games: g.games, wins: g.wins, draws: g.draws, losses: g.losses,
+      score_pct: scored ? Math.round(100 * (g.wins + g.draws / 2) / scored) : null,
+      opening_errors_per_game: round1(g.opening_errors / g.games),
+      avg_first_mistake_move: g.first.length ? round1(g.first.reduce((t, f) => t + f.move_number, 0) / g.first.length) : null,
+      repeated_mistake: repeated && { ...repeated, games: counts[`${repeated.ply}|${repeated.san}`] },
+      earliest_mistake: earliest };
+  }).sort((x, y) => y.games - x.games || (x.score_pct ?? 101) - (y.score_pct ?? 101) || x.opening.localeCompare(y.opening)).slice(0, 8);
+}
