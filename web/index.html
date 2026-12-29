@@ -67,7 +67,9 @@
   @media (max-width: 900px) { #viewer { grid-template-columns: 1fr; } }
   .pz { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 20px; align-items: start; }
   @media (max-width: 800px) { .pz { grid-template-columns: 1fr; } }
-  #pzBoard .sq { cursor: pointer; }
+  #pzBoard .sq, #playBoard .sq { cursor: pointer; }
+  .playmoves { font-size: 14px; line-height: 1.7; max-height: 180px; overflow-y: auto; margin: 8px 0; }
+  .playmoves b { color: var(--ink-2); font-weight: 500; margin-right: 2px; }
   .sq.sel::after { content: ""; position: absolute; inset: 0; background: rgba(21, 128, 61, .45); }
   .sq.tgt::before { content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(21, 128, 61, .55); z-index: 2; pointer-events: none; }
   .sq.tgt.cap::before { width: 86%; height: 86%; background: none; border: 4px solid rgba(21, 128, 61, .55); box-sizing: border-box; }
@@ -187,7 +189,8 @@
     <div class="muted" style="margin:6px 0 4px">Most recent games first · public data, no login needed · each game takes about a minute in your browser</div>
     <div class="muted" style="margin:0 0 8px">Don't play online? Try a famous player: <button class="link" data-famous="chesscom:GothamChess">GothamChess (Levy Rozman)</button> · <button class="link" data-famous="chesscom:Hikaru">Hikaru Nakamura</button> · <button class="link" data-famous="lichess:DrNykterstein">Magnus Carlsen</button></div>
     <div class="note" id="coachTop" style="margin:0 0 8px"></div>
-    <div class="note" id="reviewDue" style="margin:0 0 16px" hidden></div>
+    <div class="note" id="reviewDue" style="margin:0 0 4px" hidden></div>
+    <div class="note" style="margin:0 0 16px">♟ Or <button class="link" id="playStart">play a practice bot at your level</button>, no games needed.</div>
     <h2>…or paste games (PGN)</h2>
     <textarea id="pgn" placeholder="Paste PGN here — from chess.com: open a game → Share → PGN. You can paste many games at once."></textarea>
     <div class="row" style="margin-top:10px">
@@ -219,6 +222,8 @@
 
   <section class="card" id="practice" style="display:none"></section>
 
+  <section class="card" id="play" style="display:none"></section>
+
   <section id="viewer">
     <div class="card">
       <div class="boardwrap"><div class="board" id="board"></div><svg class="arrows" id="arrows" viewBox="0 0 8 8"></svg></div>
@@ -226,6 +231,7 @@
         <button data-nav="start" title="Start">⏮</button><button data-nav="prev" title="Previous (←)">◀</button>
         <button data-nav="next" title="Next (→)">▶</button><button data-nav="end" title="End">⏭</button>
         <button data-nav="flip" title="Flip board">⇅</button>
+        <button id="playHere" title="Play on from this position against a bot at your level">Play from here</button>
       </div>
       <div class="movebox" id="now"></div>
     </div>
@@ -270,6 +276,7 @@ import { aggregate, openingReport } from "./js/patterns.js";
 import { chesscomGames, lichessGames } from "./js/sources.js";
 import { buildPuzzles, hintFor, grade, winFor, newRound, record, roundScore, schedule, duePuzzles, nextDue, today } from "./js/practice.js";
 import { snapshot, addSnapshot, compare } from "./js/progress.js";
+import { BOT_RATINGS, botMove, nearestRating } from "./js/bot.js";
 import { MODELS, GAME_SCHEMA, PATTERN_SCHEMA, buildGamePrompt, buildPatternPrompt, callClaude, callRelay, relayStatus, demoReview, demoPatterns, asPlan, TAG_TEXT } from "./js/coach.js";
 import { CONFIG } from "./js/config.js";
 
@@ -830,7 +837,7 @@ function renderPuzzle() {
       ${c.msg ? `<div class="pzmsg ${c.msg.kind}">${c.msg.html}</div>` : ""}
       ${c.explain}
       <div class="row" style="margin-top:10px">
-        ${c.done ? `<button class="primary" id="pzNext">${R.i + 1 < R.queue.length ? "Next puzzle" : "See my score"}</button>`
+        ${c.done ? `<button class="primary" id="pzNext">${R.i + 1 < R.queue.length ? "Next puzzle" : "See my score"}</button><button id="pzPlay" title="Play the rest of the game from this position against a bot">Play it out vs a bot</button>`
           : `${c.hint ? "" : `<button id="pzHint">Hint</button>`}<button id="pzShow">Show the answer</button><button class="link" id="pzSkip">Skip</button>`}
       </div>
       <div class="note">${P.mode === "review" ? "Solve it on the first try and it comes back later (3, 7, 14, 30 days), then it's learned. Miss it and it's back tomorrow."
@@ -841,6 +848,7 @@ function renderPuzzle() {
   if ($("#pzShow")) $("#pzShow").onclick = () => finish(false, null);
   if ($("#pzSkip")) $("#pzSkip").onclick = () => { const first = !(p.id in P.round.results); record(P.round, p.id, false); if (first) rememberResult(p, false); P.round.i++; nextPuzzle(); };
   if ($("#pzNext")) $("#pzNext").onclick = () => { P.round.i++; nextPuzzle(); };
+  if ($("#pzPlay")) $("#pzPlay").onclick = () => startPlay({ fen: p.fen, you: p.side[0], from: `the position before ${moveLabel(p)}` });
 }
 function drawPz() {
   const c = P.cur, flip = c.p.side === "black";
@@ -922,6 +930,140 @@ function roundEnd() {
       <button id="pzAgain">Practise ${more > 0 ? "these" : "them"} again</button></div>`;
   if ($("#pzMore")) $("#pzMore").onclick = () => startPractice(R.next);
   $("#pzAgain").onclick = () => startPractice(R.next - 10 >= 0 ? R.next - 10 : 0);
+}
+
+// ---------- play it out: a practice bot at roughly your rating ----------
+const G = { id: 0 };
+const myRating = () => nearestRating(+$("#rating").value || 1200) || 1200;
+function startPlay({ fen = new Chess().fen(), you = "w", from = "the starting position" } = {}) {
+  Object.assign(G, { id: G.id + 1, ch: new Chess(fen), start: fen, you, from, sel: null, over: null, thinking: false,
+    rating: G.rating || myRating() });
+  track("play-start");
+  $("#play").style.display = "block"; renderPlay();
+  $("#play").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (G.ch.turn() !== you) botTurn();
+}
+$("#playStart").onclick = () => startPlay();
+$("#playHere").onclick = () => {
+  const a = S.analyses[S.cur]; if (!a) return;
+  const fen = S.ply ? a.moves[S.ply - 1].fen_after : a.start_fen;
+  startPlay({ fen, you: a.player_color[0], from: S.ply ? `move ${a.moves[S.ply - 1].move_number} of game ${S.cur + 1}` : `the start of game ${S.cur + 1}` });
+};
+function gameOver(ch) {
+  if (ch.isCheckmate()) return ch.turn() === G.you ? { result: "loss", text: "Checkmate. The bot wins." } : { result: "win", text: "Checkmate. You win!" };
+  if (ch.isStalemate()) return { result: "draw", text: "Stalemate: a draw." };
+  if (ch.isInsufficientMaterial()) return { result: "draw", text: "Draw: not enough material to mate." };
+  if (ch.isThreefoldRepetition()) return { result: "draw", text: "Draw by repetition." };
+  if (ch.isDraw()) return { result: "draw", text: "Draw (50-move rule)." };
+  return null;
+}
+function playMovesHTML() {
+  const h = G.ch.history({ verbose: true }); if (!h.length) return `<span class="muted">No moves yet.</span>`;
+  const startN = +G.start.split(" ")[5] || 1, blackFirst = G.start.split(" ")[1] === "b";
+  let out = "", n = startN;
+  h.forEach((m, i) => {
+    const white = m.color === "w";
+    if (white) out += `<b>${n}.</b>${m.san} `;
+    else { if (i === 0 && blackFirst) out += `<b>${n}…</b>`; out += `${m.san} &nbsp;`; n++; }
+  });
+  return out;
+}
+function renderPlay() {
+  const turnYou = G.ch.turn() === G.you;
+  const status = G.over ? `<div class="pzmsg ${G.over.result === "win" ? "ok" : G.over.result === "loss" ? "bad" : "info"}"><b>${esc(G.over.text)}</b></div>`
+    : G.thinking ? `<div class="pzmsg info"><span class="spinner"></span> The bot is thinking…${S.busy ? " (Stockfish is also analysing your games, so this can take a moment.)" : ""}</div>`
+    : `<div class="pzmsg info">${turnYou ? "Your move." : "Bot to move."}${G.ch.inCheck() && turnYou ? " You're in check." : ""}</div>`;
+  $("#play").innerHTML = `<h2>Play it out</h2>
+    <div class="pz"><div><div class="boardwrap"><div class="board" id="playBoard"></div></div></div>
+    <div><div class="muted">You play ${G.you === "w" ? "White" : "Black"} from ${esc(G.from)}.</div>
+      <label class="f" style="margin-top:8px">Bot strength <select id="botRating">${BOT_RATINGS.map(r => `<option value="${r}" ${r === G.rating ? "selected" : ""}>about ${r}</option>`).join("")}</select></label>
+      ${status}
+      <div class="playmoves">${playMovesHTML()}</div>
+      <div class="row">
+        ${G.over ? `<button class="primary" id="playAnalyse">Analyse this game</button><button id="playAgain">Play again from the same position</button>`
+          : `<button id="playBack">Take back</button><button id="playResign">Resign</button>`}
+        <button class="link" id="playCopy">Copy PGN</button>
+      </div>
+      <div class="note">The bot uses Stockfish's top few moves and sometimes picks a worse one, the way a player at that level would. The strength is approximate: it's a sparring partner, not a rated opponent. Click a piece, then a square.</div></div></div>`;
+  drawPlay();
+  $("#playBoard").onclick = e => { const sq = e.target.closest("[data-sq]")?.dataset.sq; if (sq) playClick(sq); };
+  $("#botRating").onchange = e => { G.rating = +e.target.value; };
+  if ($("#playBack")) $("#playBack").onclick = takeBack;
+  if ($("#playResign")) $("#playResign").onclick = () => { G.over = { result: "loss", text: "You resigned." }; finishPlay(); };
+  if ($("#playAgain")) $("#playAgain").onclick = () => startPlay({ fen: G.start, you: G.you, from: G.from });
+  if ($("#playAnalyse")) $("#playAnalyse").onclick = analysePlayed;
+  $("#playCopy").onclick = async () => { try { await navigator.clipboard.writeText(playedPgn()); toast("PGN copied."); } catch { toast("Couldn't copy: your browser blocked it."); } };
+}
+function drawPlay() {
+  const h = G.ch.history({ verbose: true }), last = h[h.length - 1];
+  $("#playBoard").innerHTML = squaresHTML(G.ch.fen(), G.you === "b", last ? [last.from, last.to] : []);
+  if (G.sel) {
+    $(`#playBoard [data-sq="${G.sel}"]`)?.classList.add("sel");
+    for (const m of G.ch.moves({ square: G.sel, verbose: true })) $(`#playBoard [data-sq="${m.to}"]`)?.classList.add("tgt", ...(m.captured ? ["cap"] : []));
+  }
+}
+function playClick(sq) {
+  if (G.over || G.thinking || G.ch.turn() !== G.you) return;
+  const piece = G.ch.get(sq), mine = piece && piece.color === G.you;
+  if (G.sel && G.sel !== sq) {
+    const m = G.ch.moves({ square: G.sel, verbose: true }).find(x => x.to === sq);
+    if (m) {
+      G.ch.move({ from: m.from, to: m.to, promotion: m.promotion ? "q" : undefined }); G.sel = null;
+      G.over = gameOver(G.ch); if (G.over) return finishPlay();
+      renderPlay(); return botTurn();
+    }
+  }
+  G.sel = mine && G.sel !== sq ? sq : null; drawPlay();
+}
+async function botTurn() {
+  const id = G.id; G.thinking = true; renderPlay();
+  try {
+    const engine = await getEngine(), t0 = Date.now();
+    const uci = await botMove(engine, G.ch.fen(), G.rating);
+    await new Promise(r => setTimeout(r, Math.max(0, 450 - (Date.now() - t0))));   // a short pause feels less robotic
+    if (id !== G.id || !uci) return;
+    G.ch.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
+    G.thinking = false; G.over = gameOver(G.ch);
+    if (G.over) return finishPlay();
+  } catch (e) { if (id !== G.id) return; G.thinking = false; toast(`The bot couldn't move: ${e.message}`); }
+  renderPlay();
+}
+function takeBack() {
+  if (G.thinking || !G.ch.history().length) return;
+  G.ch.undo();                                              // the bot's reply (or your move if the bot hasn't replied)
+  if (G.ch.turn() !== G.you && G.ch.history().length) G.ch.undo();
+  G.sel = null;
+  if (G.ch.turn() !== G.you) return botTurn();               // started with the bot to move and nothing left to undo
+  renderPlay();
+}
+function finishPlay() { G.thinking = false; track(`play-${G.over.result}`); renderPlay(); }
+function playedPgn() {
+  const ch = new Chess(G.start);
+  for (const m of G.ch.history({ verbose: true })) ch.move({ from: m.from, to: m.to, promotion: m.promotion });
+  const you = "You", bot = `Practice bot (about ${G.rating})`;
+  const res = !G.over ? "*" : G.over.result === "draw" ? "1/2-1/2" : (G.over.result === "win") === (G.you === "w") ? "1-0" : "0-1";
+  const d = new Date(), date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+  ch.setHeader("Event", "Chess Coach practice"); ch.setHeader("Date", date);
+  ch.setHeader("White", G.you === "w" ? you : bot); ch.setHeader("Black", G.you === "b" ? you : bot); ch.setHeader("Result", res);
+  if (G.start !== new Chess().fen()) { ch.setHeader("SetUp", "1"); ch.setHeader("FEN", G.start); }
+  return ch.pgn().replace(/\s*\*?\s*$/, "") + ` ${res}`;
+}
+async function analysePlayed() {
+  if (S.busy) return toast("Stockfish is busy analysing your games. Try again when it finishes.");
+  if (G.ch.history().length < 2) return toast("Play a few moves first.");
+  const [parsed] = splitPgn(playedPgn()), g = asGame(parsed);
+  S.games.push(g); const i = S.games.length - 1;
+  $("#games").style.display = "block"; renderRows(); busy(true);
+  try {
+    const engine = await getEngine(), t0 = Date.now();
+    S.analyses[i] = await analyseGame(engine, parsed, { depth: +$("#depth").value, username: "You", color: G.you === "w" ? "white" : "black",
+      progress: (stage, done, total) => { $("#progress").innerHTML = `<span class="spinner"></span> Analysing your game against the bot — ${stage === "positions" ? `position ${done} of ${total}` : "double-checking"} · ${Math.round((Date.now() - t0) / 1000)}s`; } });
+    track("play-analysed");
+    $("#progress").textContent = "Your game against the bot is analysed: it's the last row above.";
+  } catch (e) { S.analyses[i] = { error: e.message }; $("#progress").textContent = e.message; }
+  busy(false); renderRows(); updatePracticeBtn();
+  $("#patternBtn").disabled = S.analyses.filter(a => a && !a.error).length < 2;
+  if (!S.analyses[i].error) { openGame(i); $("#viewer").scrollIntoView({ behavior: "smooth", block: "start" }); }
 }
 
 const b64url = buf => { let bin = ""; new Uint8Array(buf).forEach(b => bin += String.fromCharCode(b)); return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };

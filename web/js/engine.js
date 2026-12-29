@@ -65,5 +65,32 @@ export class Engine {
     return p;
   }
 
+  // Search one position and return the top `multipv` moves: [{ uci, cp, mate, depth }], best first,
+  // scores from the side to move's view. Used by the practice bot to play like a person at a given level.
+  // MultiPV is set back to 1 afterwards, so game analysis is unaffected.
+  analyseMulti(fen, { depth, multipv, movetime }) {
+    const run = async () => {
+      const lines = new Map();
+      const done = this._until(l => l.startsWith("bestmove"), l => {
+        if (!l.startsWith("info ") || !l.includes(" score ") || !l.includes(" pv ") || l.includes("bound")) return;
+        const k = +(l.match(/ multipv (\d+)/) || [, 1])[1];
+        const cp = l.match(/ score cp (-?\d+)/), mate = l.match(/ score mate (-?\d+)/);
+        const uci = l.match(/ pv (\S+)/)[1], d = +(l.match(/ depth (\d+)/) || [])[1];
+        lines.set(k, { uci, cp: cp ? +cp[1] : null, mate: mate ? +mate[1] : null, depth: d });
+      });
+      this.t.send(`setoption name MultiPV value ${multipv}`);
+      this.t.send(`position fen ${fen}`);
+      this.t.send(`go depth ${depth}` + (movetime ? ` movetime ${Math.round(movetime)}` : ""));
+      const best = await done;
+      this.t.send("setoption name MultiPV value 1");
+      const out = [...lines.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v);
+      if (!out.length) { const mv = best.split(/\s+/)[1]; if (mv && mv !== "(none)") out.push({ uci: mv, cp: 0, mate: null, depth: 0 }); }
+      return out;
+    };
+    const p = this.queue.then(run, run);
+    this.queue = p.catch(() => {});
+    return p;
+  }
+
   terminate() { this.t.terminate(); }
 }

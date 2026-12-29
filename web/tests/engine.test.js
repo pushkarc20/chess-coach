@@ -29,3 +29,28 @@ test("browser analysis meets the shared answer key", { skip: !stockfish && "stoc
     }
   } finally { engine.terminate(); }
 });
+
+test("the practice bot: several candidate moves, legal, and it takes mate in one", { skip: !stockfish && "stockfish package not installed", timeout: 120000 }, async () => {
+  const assert = (await import("node:assert/strict")).default;
+  const { Chess } = await import("../vendor/chess.js");
+  const { botMove } = await import("../js/bot.js");
+  const engine = await nodeEngine().init();
+  try {
+    const start = new Chess().fen();
+    const lines = await engine.analyseMulti(start, { depth: 8, multipv: 4 });
+    assert.equal(lines.length, 4, "four candidate moves");
+    assert.equal(new Set(lines.map(l => l.uci)).size, 4, "all different");
+    for (const l of lines) assert.ok(new Chess().move({ from: l.uci.slice(0, 2), to: l.uci.slice(2, 4) }), `${l.uci} is legal`);
+    // MultiPV is back to 1: a normal search still works the same way afterwards.
+    const one = await engine.analyse(start, { depth: 8 });
+    assert.ok(one.pv.length > 0);
+    // White to move, mate in one with Qxf7#.
+    const scholar = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4";
+    for (const r of [1000, 1600, 2400]) assert.equal(await botMove(engine, scholar, r), "h5f7");
+    // A weak bot still plays legal moves.
+    for (let i = 0; i < 5; i++) {
+      const mv = await botMove(engine, start, 600);
+      assert.ok(new Chess().move({ from: mv.slice(0, 2), to: mv.slice(2, 4) }));
+    }
+  } finally { engine.terminate(); }
+});
