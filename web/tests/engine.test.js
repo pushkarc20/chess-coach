@@ -1,7 +1,7 @@
 // Real-engine tests: the browser analysis, driven by the same Stockfish build the page uses
 // (stockfish npm package, "lite-single"), must meet the shared answer key.
 // Skipped when the package isn't installed (`npm install` in web/ adds it; CI does this).
-import { test } from "node:test";
+import { test, after } from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { Engine } from "../js/engine.js";
@@ -20,22 +20,25 @@ function nodeEngine() {
   return new Engine({ send: c => sf.processCommand(c), onLine: f => { cb = f; }, terminate: () => sf.terminate?.() });
 }
 
+// One engine for the whole file: the npm package can't start a second one in the same process.
+let shared = null;
+const engineOnce = () => shared ??= nodeEngine().init();
+after(async () => { if (shared) (await shared).terminate(); });
+
 test("browser analysis meets the shared answer key", { skip: !stockfish && "stockfish package not installed", timeout: 600000 }, async () => {
-  const engine = await nodeEngine().init();
-  try {
-    for (const spec of key.games) {
-      const game = splitPgn(readFileSync(new URL(spec.file, root), "utf8"))[spec.index];
-      checkAnswerKey(spec, await analyseGame(engine, game, { depth: 14, username: spec.username }));
-    }
-  } finally { engine.terminate(); }
+  const engine = await engineOnce();
+  for (const spec of key.games) {
+    const game = splitPgn(readFileSync(new URL(spec.file, root), "utf8"))[spec.index];
+    checkAnswerKey(spec, await analyseGame(engine, game, { depth: 14, username: spec.username }));
+  }
 });
 
 test("the practice bot: several candidate moves, legal, and it takes mate in one", { skip: !stockfish && "stockfish package not installed", timeout: 120000 }, async () => {
   const assert = (await import("node:assert/strict")).default;
   const { Chess } = await import("../vendor/chess.js");
   const { botMove } = await import("../js/bot.js");
-  const engine = await nodeEngine().init();
-  try {
+  const engine = await engineOnce();
+  {
     const start = new Chess().fen();
     const lines = await engine.analyseMulti(start, { depth: 8, multipv: 4 });
     assert.equal(lines.length, 4, "four candidate moves");
@@ -52,5 +55,5 @@ test("the practice bot: several candidate moves, legal, and it takes mate in one
       const mv = await botMove(engine, start, 600);
       assert.ok(new Chess().move({ from: mv.slice(0, 2), to: mv.slice(2, 4) }));
     }
-  } finally { engine.terminate(); }
+  }
 });
